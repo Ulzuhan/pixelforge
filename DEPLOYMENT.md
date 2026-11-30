@@ -29,6 +29,15 @@ location / {
 
 La aplicación también corta multipart en streaming a 50 MiB; el límite del proxy protege recursos antes de que Node reciba la petición.
 
+## Release y vuelta atrás
+
+Cada candidata se prueba contra la release anterior publicada, resuelta sola y
+verificada por su ejecución firmada: anterior → candidata → anterior en ARM64,
+sobre el mismo estado y con drenaje. `docker.yml` lo hace sobre los bytes exactos
+antes de crear el índice y los tags. `release/deploy.json` declara si el host
+del CD puede desplegarla sin intervención; un cambio en `src/lib/revocaciones.ts`
+exige `manual`. Detalle en [deploy/rehearsal](deploy/rehearsal/README.md).
+
 ## Drenaje privado antes de parar el contenedor
 
 No hay endpoint HTTP de control. La imagen usa un socket Unix `0600` dentro
