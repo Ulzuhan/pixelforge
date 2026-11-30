@@ -38,6 +38,18 @@ antes de crear el índice y los tags. `release/deploy.json` declara si el host
 del CD puede desplegarla sin intervención; un cambio en `src/lib/revocaciones.ts`
 exige `manual`. Detalle en [deploy/rehearsal](deploy/rehearsal/README.md).
 
+## Caché de la imagen publicada
+
+`docker.yml` reutiliza la caché de BuildKit solo en la etapa `build`: `npm ci` y
+`next build` dependen del lock y del código, así que su clave de caché es fiel.
+La etapa `runtime` se construye siempre de cero (`no-cache-filters: runtime`),
+porque su `apt-get upgrade` y su `pip install --upgrade pip setuptools` dependen
+del día en que se ejecutan, no del repositorio. Con caché, un push a `main`
+publicaba los paquetes de Debian de la última vez que cambió esa capa y Trivy
+lo paraba con CVE ya corregidas (run 46443941224: `libzstd1` y `zlib1g`). Los
+tags `v*` siguen construyéndose enteros sin caché (`no-cache`). El umbral de
+Trivy no cambia: CRITICAL y HIGH con arreglo publicado, sin excepciones.
+
 ## Drenaje privado antes de parar el contenedor
 
 No hay endpoint HTTP de control. La imagen usa un socket Unix `0600` dentro
