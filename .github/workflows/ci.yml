@@ -36,6 +36,7 @@ jobs:
       - run: npm ci
 
       - run: npm run lint
+      - run: python -m unittest discover -s scripts/tests -v
 
       - run: npm run build
       - run: npm run test:turnos
@@ -60,6 +61,8 @@ jobs:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     permissions:
       contents: read
+      packages: read
+      attestations: read
     env:
       BASE: http://127.0.0.1:3991
       PIXELFORGE_SESSION_SECRET: secreto-de-pruebas-pixelforge-32-bytes-minimo
@@ -75,8 +78,25 @@ jobs:
         with:
           path: ~/.u2net
           key: pixelforge-container-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/container-entrypoint.mjs') }}
+      - name: Previous signed release for the ARM64 return rehearsal
+        id: previous
+        if: runner.arch == 'ARM64' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/rollback-baseline.py verify --json > "$RUNNER_TEMP/previous.json"
+          python3 - "$RUNNER_TEMP/previous.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print(f"image={data['image']}\nsource={data['source']}")
+          PY
       - name: Build the runtime without publishing
-        run: docker build --pull -t pixelforge:ci .
+        env:
+          PRIOR: ${{ steps.previous.outputs.image }}
+        run: |
+          docker build --pull -t pixelforge:ci \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            ${PRIOR:+--label "io.kaicorp.pixelforge.rollback-image=$PRIOR"} .
       - name: Scan the runtime before running it
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -131,3 +151,12 @@ jobs:
           if [ -d "$HOME/.u2net" ]; then
             sudo chown -R "$(id -u):$(id -g)" "$HOME/.u2net"
           fi
+      - name: CD lane and ARM64 return rehearsal against the previous release
+        if: steps.previous.outputs.image != ''
+        env:
+          PRIOR: ${{ steps.previous.outputs.image }}
+          PRIOR_SOURCE: ${{ steps.previous.outputs.source }}
+        run: |
+          python3 scripts/rollback-baseline.py policy --baseline-source "$PRIOR_SOURCE"
+          bash deploy/rehearsal/rehearsal.sh "$PRIOR" "$PRIOR_SOURCE" \
+            "$(docker image inspect pixelforge:ci --format '{{.Id}}')" "$(git rev-parse HEAD)"
