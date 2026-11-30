@@ -18,8 +18,38 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  previous:
+    name: Previous release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    outputs:
+      image: ${{ steps.previous.outputs.image }}
+      source: ${{ steps.previous.outputs.source }}
+      version: ${{ steps.previous.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: previous
+        name: Resolve and verify the previous signed release, then the CD lane
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/rollback-baseline.py verify --json > "$RUNNER_TEMP/previous.json"
+          python3 - "$RUNNER_TEMP/previous.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print(f"image={data['image']}\nversion={data['version']}\nsource={data['source']}")
+          PY
+          source=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["source"])' "$RUNNER_TEMP/previous.json")
+          python3 scripts/rollback-baseline.py policy --baseline-source "$source"
+
   build:
     name: Build & scan (${{ matrix.platform }})
+    needs: previous
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -71,7 +101,9 @@ jobs:
           outputs: type=image,name=${{ env.REGISTRY }}/${{ steps.ref.outputs.ref }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            io.kaicorp.pixelforge.rollback-image=${{ needs.previous.outputs.image }}
           cache-from: type=gha,scope=${{ matrix.slug }}
           cache-to: type=gha,mode=max,scope=${{ matrix.slug }}
           no-cache: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -85,6 +117,16 @@ jobs:
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
           TRIVY_TIMEOUT: 20m
+
+      # Exact pushed ARM64 bytes: previous -> candidate -> previous over the same state, with drain.
+      # The index and its tags are only created after this passes.
+      - name: Return rehearsal against the previous release
+        if: matrix.slug == 'arm64'
+        env:
+          PRIOR: ${{ needs.previous.outputs.image }}
+          PRIOR_SOURCE: ${{ needs.previous.outputs.source }}
+          CANDIDATE: ${{ env.REGISTRY }}/${{ steps.ref.outputs.ref }}@${{ steps.build.outputs.digest }}
+        run: bash deploy/rehearsal/rehearsal.sh "$PRIOR" "$PRIOR_SOURCE" "$CANDIDATE" "$GITHUB_SHA"
 
       - name: Export arch digest
         run: |
