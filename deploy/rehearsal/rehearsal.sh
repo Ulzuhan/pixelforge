@@ -56,9 +56,52 @@ while read -r sha model; do
 done < "$root/expected-models"
 models_ok(){ (cd "$root/models"; sha256sum --check --strict "$root/expected-models") >/dev/null; }
 models_ok
-install -m 0444 "$here/runtime.mjs" "$root/probe/"
+install -m 0444 "$here/runtime.py" "$root/probe/"
 secret=$(openssl rand -hex 32)
-iat=$(node -e 'console.log(Date.now()-1000)')
+iat=$(( $(date +%s%3N) - 1000 ))
+# Nothing below runs node inside a container: the Go image will not have it.
+# Probes use the Python every PixelForge image ships for the processor.
+ready(){
+  docker exec "$cid" python3 -I -c 'import json, urllib.request as r
+with r.urlopen("http://127.0.0.1:3458/api/health", timeout=0.5) as res:
+    raise SystemExit(0 if res.status == 200 and json.load(res).get("ok") is True else 1)' >/dev/null 2>&1
+}
+# The KaiCorp CD drains the active container by running its ficha argv inside
+# it. From 0.8.2 that is the neutral path /usr/local/bin/pixelforge-drain (a
+# Node wrapper in 0.8.x, a subcommand of the Go binary later).
+drain_cli(){
+  local label=$1; shift
+  if docker exec "$cid" test -x /usr/local/bin/pixelforge-drain; then
+    docker exec "$cid" /usr/local/bin/pixelforge-drain "$@"
+  elif [[ $label != candidate ]]; then
+    # FALLBACK, previous image only: releases up to 0.8.1 predate the neutral
+    # path and only ship the Node CLI, which is the argv the CD used for them.
+    # Drop it once no supported rollback target is older than 0.8.2.
+    docker exec "$cid" node scripts/drain-control.mjs "$@"
+  else
+    die "candidate lacks /usr/local/bin/pixelforge-drain"
+  fi
+}
+# Before every stop, drain like the CD: begin with a fresh lease, then poll
+# status on the same instance until it is ready. Any failure stops the run.
+drain_before_stop(){
+  local label=$1 lease first instance state
+  lease=$(openssl rand -hex 16)
+  first=$(drain_cli "$label" begin "$lease") || die "drain begin failed at $label"
+  instance=$(jq -er 'select(.ok == true and .cerrado == true) | .instancia | strings' <<<"$first") ||
+    die "drain begin did not close admission at $label"
+  for _ in $(seq 1 20); do
+    state=$(drain_cli "$label" status "$lease") || die "drain status failed at $label"
+    jq -e --arg i "$instance" '.ok == true and .cerrado == true and .instancia == $i' <<<"$state" >/dev/null ||
+      die "drain instance changed at $label"
+    if jq -e '.listo == true and .admitidas == 0 and .activos == 0 and .esperando == 0' <<<"$state" >/dev/null; then
+      echo "PIXELFORGE_PAIR_STOP_DRAINED $label"
+      return 0
+    fi
+    sleep 0.5
+  done
+  die "drain did not become ready at $label"
+}
 stage(){
   local label=$1 image=$2 id=$3
   [[ -z "$cid" ]] || die "one-writer invariant"
@@ -90,11 +133,12 @@ stage(){
   docker start "$cid" >/dev/null
   ok=
   for i in $(seq 1 35); do
-    if docker exec "$cid" node -e 'fetch("http://127.0.0.1:3458/api/health",{signal:AbortSignal.timeout(500)}).then(res=>{if(!res.ok)process.exit(1);return res.json()}).then(j=>{if(j.ok!==true)process.exit(1)}).catch(()=>process.exit(1))' >/dev/null 2>&1; then ok=y; break; fi
+    if ready; then ok=y; break; fi
     sleep 1
   done
   [[ $ok == y ]] || die "readiness did not pass at $label"
-  timeout 155s docker exec "$cid" node /fixture/runtime.mjs "$label"
+  timeout 155s docker exec "$cid" python3 -I /fixture/runtime.py "$label"
+  drain_before_stop "$label"
   docker stop --time 20 "$cid" >/dev/null
   local stopped
   stopped=$(docker inspect "$cid" --format '{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}')

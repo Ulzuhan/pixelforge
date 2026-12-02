@@ -64,9 +64,15 @@ hexadecimales con `openssl rand -hex 16`. Desde el host, sustituye `"$cid"` por
 esa identidad verificada:
 
 ```sh
-podman exec "$cid" node scripts/drain-control.mjs begin "$token"
-podman exec "$cid" node scripts/drain-control.mjs status "$token"
+podman exec "$cid" /usr/local/bin/pixelforge-drain begin "$token"
+podman exec "$cid" /usr/local/bin/pixelforge-drain status "$token"
 ```
+
+`/usr/local/bin/pixelforge-drain` es la ruta neutra desde 0.8.2: un envoltorio
+de `scripts/drain-control.mjs` en la imagen Node y un subcomando del binario en
+la Go, que no lleva Node. El contrato es el mismo: JSON por stdout, salida 0
+si el socket respondió `ok` y 2 en cualquier otro caso. Las imágenes hasta
+0.8.1 solo tienen `node scripts/drain-control.mjs`, con los mismos argumentos.
 
 `begin` cierra la admisión en ambas rutas antes de leer el multipart; rechaza
 nuevos trabajos con 503/Retry-After sin publicar contadores. Los admitidos,
@@ -81,7 +87,7 @@ privado no confirma que una respuesta preparada ya se haya enviado al cliente.
 Usa un plazo finito. Ante error, timeout, proceso cambiado o socket ausente
 **no pares**; comprueba el origen y abandona el corte. Para cancelar en la
 misma instancia y bajo la misma exclusión, vuelve a abrir con
-`podman exec "$cid" node scripts/drain-control.mjs resume "$token"`. No emitas
+`podman exec "$cid" /usr/local/bin/pixelforge-drain resume "$token"`. No emitas
 `begin` otra vez para ocultar un reinicio ni compartas el token en logs. El
 token equivocado no permite tomar o reabrir una operación existente. No
 automatices la primera transición desde una versión sin este mecanismo:
