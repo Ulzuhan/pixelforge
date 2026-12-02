@@ -2,8 +2,10 @@
 """Rollback pair: the previous published release, verified against its exact successful signed run.
 
 By default the previous release is resolved from GitHub: the highest `v0.x.y` tag not newer than
-package.json that is not this commit. That is the release the KaiCorp CD host is running when it
-reaches this candidate, because it promotes releases one at a time and in order. A reviewed
+package.json that is not this commit and whose own publication run succeeded. That is the release
+the KaiCorp CD host is running when it reaches this candidate, because it promotes releases one at
+a time and in order, and only after verifying that run. A tag that never published (v0.8.2: buildx
+refused the build) cannot be running anywhere, so it is skipped. A reviewed
 `release/rollback.json` still overrides the resolution when an exact pair must be pinned by hand.
 Either way the run, tag, source and signed digest are verified before anything is built.
 
@@ -84,7 +86,12 @@ def registry_digest(tag):
 
 
 def resolve():
-    """Highest v0.x.y tag <= package.json that is not this commit, with its successful publication run."""
+    """Highest v0.x.y tag <= package.json that is not this commit and has a successful publication run.
+
+    Tags are tried from the highest down. One without a successful docker.yml run for its exact
+    commit published nothing, so the CD never ran it: it is skipped, never trusted. If none
+    published, nothing is built. A release still publishing is skipped too; the CD then sees a
+    rollback label different from what it runs and leaves the cut manual, which fails safe."""
     wanted, here = version(current_version()), head()
     tags = command("gh", "api", f"repos/{REPO}/tags?per_page=100")
     if not isinstance(tags, list) or len(tags) >= 100:
@@ -94,15 +101,15 @@ def resolve():
                 and version(t["name"]) <= wanted and t.get("commit", {}).get("sha") != here]
     if not eligible:
         raise Refused("no previous " + MAJOR + ".x release to return to")
-    _, tag, source = max(eligible)
-    runs = command("gh", "api", f"repos/{REPO}/actions/workflows/docker.yml/runs"
-                   f"?event=push&branch={tag}&status=success&per_page=20").get("workflow_runs", [])
-    runs = [r for r in runs if r.get("head_sha") == source and r.get("path") == WORKFLOW]
-    if not runs:
-        raise Refused("no successful publication of " + tag)
-    run = max(runs, key=lambda r: r["id"])
-    return {"version": tag[1:], "digest": registry_digest(tag), "source": source, "run": run["id"],
-            "attempt": run["run_attempt"]}
+    for _, tag, source in sorted(eligible, reverse=True):
+        runs = command("gh", "api", f"repos/{REPO}/actions/workflows/docker.yml/runs"
+                       f"?event=push&branch={tag}&status=success&per_page=20").get("workflow_runs", [])
+        runs = [r for r in runs if r.get("head_sha") == source and r.get("path") == WORKFLOW]
+        if runs:
+            run = max(runs, key=lambda r: r["id"])
+            return {"version": tag[1:], "digest": registry_digest(tag), "source": source, "run": run["id"],
+                    "attempt": run["run_attempt"]}
+    raise Refused("no previous " + MAJOR + ".x release was published")
 
 
 def changed_persistence(source):
