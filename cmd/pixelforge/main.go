@@ -40,6 +40,7 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/runner"
 	"github.com/Ulzuhan/pixelforge/internal/session"
 	"github.com/Ulzuhan/pixelforge/internal/sweep"
+	"github.com/Ulzuhan/pixelforge/internal/web"
 )
 
 func main() {
@@ -255,6 +256,6 @@ func health() error {
 	return nil
 }
 
-// renderer is the page.Renderer of the web bundle. Until internal/web is
-// merged, a minimal built-in one stands in (builtin.go).
-func renderer() page.Renderer { return builtinRenderer{} }
+// renderer is the page.Renderer of the web bundle: the Vite build embedded in
+// internal/web, drawn with the request's CSP nonce.
+func renderer() page.Renderer { return web.New() }

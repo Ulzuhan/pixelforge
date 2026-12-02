@@ -85,6 +85,6 @@ EXPOSE 3458
 # página concreta.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
     CMD ["pixelforge", "health"]
-# Descarga y verifica los modelos (sha256 fijados, también los ya presentes) y
-# luego escucha: lo que hacía scripts/container-entrypoint.mjs.
-CMD ["pixelforge"]
+# `container` descarga y verifica los modelos (sha256 fijados, también los ya
+# presentes) y luego escucha: lo que hacía scripts/container-entrypoint.mjs.
+CMD ["pixelforge", "container"]
