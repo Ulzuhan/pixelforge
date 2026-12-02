@@ -19,8 +19,7 @@ set -m
 cd "$(dirname "$0")/.."
 
 # El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
-# PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" para el de Node. Las
-# aserciones no cambian.
+# PIXELFORGE_SERVER_CMD para probar otro. Las aserciones no cambian.
 SERVER_CMD="${PIXELFORGE_SERVER_CMD:-./build/pixelforge}"
 
 PORT="${PORT:-3998}"
@@ -36,7 +35,8 @@ server_pid=""
 
 stop() {
   [ -n "$server_pid" ] || return 0
-  # El grupo entero: el standalone deja un trabajador que se queda el puerto.
+  # El grupo entero: si PIXELFORGE_SERVER_CMD envuelve al servidor, matar sólo al
+  # padre deja el puerto ocupado.
   kill -- -"$server_pid" 2>/dev/null || kill "$server_pid" 2>/dev/null
   wait "$server_pid" 2>/dev/null
   server_pid=""

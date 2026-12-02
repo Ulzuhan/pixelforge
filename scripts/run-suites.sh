@@ -19,13 +19,11 @@ cd "$(dirname "$0")/.."
 
 # El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
 # con PIXELFORGE_SERVER_CMD, cualquier otro que lea las mismas variables (HOSTNAME,
-# PORT, PIXELFORGE_*), p. ej. el de Node tras `npm run build`:
-#   PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" ./scripts/run-suites.sh
-# Ruta relativa a la raíz del repositorio, o absoluta. Las aserciones no cambian.
+# PORT, PIXELFORGE_*). Ruta relativa a la raíz del repositorio, o absoluta. Las
+# aserciones no cambian.
 SERVER_CMD="${PIXELFORGE_SERVER_CMD:-./build/pixelforge}"
-# Lo que se compiló: el propio binario, o el BUILD_ID de Next si arranca con node.
-COMPILADO=.next/BUILD_ID
-[ -f "${SERVER_CMD%% *}" ] && COMPILADO="${SERVER_CMD%% *}"
+# Lo que se compiló: el propio binario.
+COMPILADO="${SERVER_CMD%% *}"
 
 PUERTO="${PORT:-3991}"
 export BASE="http://127.0.0.1:$PUERTO"
@@ -66,7 +64,7 @@ parar_idp() {
 
 parar() {
   [ -n "$servidor" ] || return 0
-  # El grupo entero, no el proceso: `next start` levanta un trabajador aparte, y
+  # El grupo entero, no el proceso: si PIXELFORGE_SERVER_CMD envuelve al servidor,
   # matar sólo al padre deja el puerto ocupado. La siguiente suite encontraría un
   # servidor en pie, decidiría que ya ha arrancado, y mediría el de antes.
   kill -- -"$servidor" 2>/dev/null || kill "$servidor" 2>/dev/null

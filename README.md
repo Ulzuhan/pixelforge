@@ -36,22 +36,31 @@ sign in and the tools stay locked.
 
 ## Running it
 
-It needs **Node and Python**: the interface is Next.js, the actual work is done by two
-Python libraries called as a subprocess.
+Three parts, one process to run. The **server is a single Go binary** (standard library
+only) that also carries the interface; the **interface is React**, compiled with Vite
+into the binary; the actual work is done by **two Python libraries**, one subprocess
+per job. Node is only needed to build the interface and run the HTTP suites — nothing
+serves from it.
 
 ```bash
-# Python side — the venv lives outside the project on purpose: Turbopack follows
-# symlinks into it and chokes on the model files.
+# Python: the image engines. ~/.pixelforge-venv is where the server looks when
+# PIXELFORGE_PYTHON is not set.
 python3 -m venv ~/.pixelforge-venv
-~/.pixelforge-venv/bin/pip install -r python/requirements.txt
+~/.pixelforge-venv/bin/pip install -r python/requirements.lock
 
-# Node side
+# The interface: Vite writes it to internal/web/dist, which the binary embeds
 npm ci
-npm run dev          # http://localhost:3000
+npm run build
+
+# The server, with the interface inside
+go build -trimpath -o build/pixelforge ./cmd/pixelforge
+U2NET_HOME=~/.u2net ./build/pixelforge models   # the four models, sha256-checked (~400 MB), once
+U2NET_HOME=~/.u2net PIXELFORGE_SESSION_SECRET=… ./build/pixelforge   # http://localhost:3000
 ```
 
-The first background removal downloads the model (~180 MB) and is slow; the ones after
-are not.
+The binary does not read `.env` files: export the variables below, or use Docker
+Compose, which reads `.env` ([`DEPLOYMENT.md`](DEPLOYMENT.md)). In the container image,
+`pixelforge container` fetches and verifies the models before it listens.
 
 | Variable | Purpose |
 |---|---|
@@ -97,7 +106,7 @@ spends real CPU and real memory on a request.
 | Variable | Default | What it bounds |
 |---|---|---|
 | `PIXELFORGE_MAX_PIXELS` | `40000000` | Pixels in the uploaded image, checked from the header before decoding |
-| `PIXELFORGE_MAX_OUTPUT_BYTES` | `268435456` | Maximum generated PNG or SVG before Node reads it |
+| `PIXELFORGE_MAX_OUTPUT_BYTES` | `268435456` | Maximum generated PNG or SVG before the server reads it |
 | `PIXELFORGE_MAX_JOBS` | `1` | Python processes running at once across the single shared FIFO queue |
 | `PIXELFORGE_MAX_QUEUE` | `12` | Requests waiting for a turn; beyond that, 503 with `Retry-After` |
 | `PIXELFORGE_MIN_MEM_AVAILABLE_MB` | `1024` | Minimum host `MemAvailable` headroom required before starting a queued job |
@@ -120,12 +129,18 @@ four and the identity provider, which live on the same box.
 
 ## Tests
 
-No test framework. Two suites, each against a server the script starts itself:
+The server has Go tests, package by package; the HTTP behaviour is pinned by Node
+suites that run against the built binary, each starting its own server:
 
 ```bash
-npm run build
-./scripts/run-suites.sh          # both
-./scripts/run-suites.sh auth     # one
+npm run build                            # the interface first: the binary embeds it
+go vet ./... && go test -race ./...
+go build -o build/pixelforge ./cmd/pixelforge
+./scripts/run-suites.sh                  # auth and process (Linux: uses ss and /proc)
+./scripts/run-suites.sh auth             # one
+npm run test:drain                       # the private drain, with a fake Python
+npm run test:backchannel                 # back-channel logout against a provider that really signs
+python3 -m unittest discover -s scripts/tests   # the release rollback resolver
 ```
 
 `test-auth` covers the door — a legitimate session gets in, twelve forged ones do
@@ -139,5 +154,6 @@ to exercise a route without standing up an identity provider for every run.
 
 ## Stack
 
-Next.js 16 · React 19 · Tailwind CSS v4 · TypeScript, with `rembg` + `vtracer` + Pillow
-behind them. Deployment recipes for Docker Compose and a hardened systemd user service are in [`DEPLOYMENT.md`](DEPLOYMENT.md).
+Go (standard library) · React 19 · Vite · Tailwind CSS v4 · TypeScript, with `rembg` +
+`vtracer` + Pillow in Python behind them. How the server moved from Next.js to Go, and
+what it does differently, is in [`docs/GO-PORT.md`](docs/GO-PORT.md). Deployment recipes for Docker Compose and a hardened systemd user service are in [`DEPLOYMENT.md`](DEPLOYMENT.md).

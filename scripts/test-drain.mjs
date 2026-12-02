@@ -47,11 +47,10 @@ fi
 `);
 await chmod(fake, 0o700);
 // El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
-// PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" para el de Node. Y el
-// cliente de drenaje: por defecto el subcomando del binario, que es lo que la imagen
-// instala en /usr/local/bin/pixelforge-drain; PIXELFORGE_DRAIN_CMD="node
-// scripts/drain-control.mjs" para el de Node. El contrato es el mismo: las
-// aserciones no cambian.
+// PIXELFORGE_SERVER_CMD para probar otro. Y el cliente de drenaje: por defecto el
+// subcomando del binario, que es lo que la imagen instala en
+// /usr/local/bin/pixelforge-drain; PIXELFORGE_DRAIN_CMD para probar otro. El
+// contrato es el mismo: las aserciones no cambian.
 const orden = (texto) => {
   const [bin, ...args] = texto.trim().split(/\s+/);
   return [bin === "node" ? process.execPath : resolve(bin), args];
