@@ -1,24 +1,94 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": [
+    "config:recommended"
+  ],
   "timezone": "Europe/Madrid",
-  "schedule": ["before 8am on monday"],
-  "labels": ["dependencias"],
+  "schedule": [
+    "before 8am on monday"
+  ],
+  "labels": [
+    "dependencias"
+  ],
   "prConcurrentLimit": 3,
+  "constraints": {
+    "npm": "^11.13.0"
+  },
   "packageRules": [
     {
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
       "groupName": "menores y parches"
     },
     {
+      "description": "Go va en su propio grupo: un fallo del lockfile de npm no debe frenar los módulos Go.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "menores y parches de Go"
+    },
+    {
+      "description": "Las Actions van en su propio grupo, por la misma razón.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "menores y parches de Actions"
+    },
+    {
+      "description": "Las imágenes base van en su propio grupo, por la misma razón.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "menores y parches de Docker"
+    },
+    {
       "description": "Keep each brace-expansion consumer on its compatible major",
-      "matchPackageNames": ["brace-expansion"],
-      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "brace-expansion"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "typescript-eslint 8 no admite TypeScript 7: rompe el lint y el lockfile. Revisar cuando lo admita.",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<7"
+    },
+    {
+      "description": "Los runners nativos se quedan en ubuntu-24.04 y ubuntu-24.04-arm; el paso a otra LTS se decide a mano.",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
     }
   ],
   "vulnerabilityAlerts": {
-    "labels": ["seguridad"],
-    "schedule": ["at any time"]
+    "labels": [
+      "seguridad"
+    ],
+    "schedule": [
+      "at any time"
+    ]
   }
 }
