@@ -18,6 +18,9 @@ Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
     and drains every version before stopping it, as the CD does. Only a
     previous image without the new path (up to 0.8.1) falls back to the Node
     CLI, and the candidate never does.
+- Drop `libgl1` and `libglib2.0-0` from the runtime. Only OpenCV needs them;
+  rembg 2.0.88 neither declares nor imports it and it is not in the lock. They
+  pulled in Mesa.
 
 No storage-format, API, session or runtime-configuration change.
 `release/deploy.json` stays `auto`.

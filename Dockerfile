@@ -18,10 +18,13 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3458 \
 # upgrade además del install: la base arrastra arreglos de seguridad de Debian
 # (medido por el Trivy semanal). Solo sirve si esta capa no sale de caché:
 # docker.yml construye la etapa runtime siempre de cero (no-cache-filters).
+# Sin libgl1 ni libglib2.0-0: solo los pide OpenCV, que rembg 2.0.88 ni declara
+# ni importa y no está en el lock; arrastraban Mesa. Lo confirma test-process
+# con los modelos reales en amd64 y arm64.
 # npm/npx/yarn fuera: el runtime ejecuta node y python, nunca npm — su CLI trae
 # node_modules propios que salen en los escáneres y jamás se usarían.
 RUN apt-get update && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends libstdc++6 libgomp1 libgl1 libglib2.0-0 ca-certificates \
+    && apt-get install -y --no-install-recommends libstdc++6 libgomp1 ca-certificates \
     && python3 -m venv /opt/venv \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
