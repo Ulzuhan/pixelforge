@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState, type ReactNode } from "react";
 import { IconArrow } from "./icons";
 
@@ -34,10 +32,16 @@ function clearStorage(key: string): void {
 export function LandingSession({
   sessionUrl,
   loginHref = "/api/auth/login",
+  signedOut = false,
+  signinError = false,
   children,
 }: {
   sessionUrl?: string | null;
   loginHref?: string;
+  /** Go saw `?signed_out=1` on this request (the URL is still cleaned here). */
+  signedOut?: boolean;
+  /** Go saw `?error=signin` on this request. */
+  signinError?: boolean;
   children: ReactNode;
 }) {
   const [state, setState] = useState<SessionState | null>(null);
@@ -47,16 +51,17 @@ export function LandingSession({
     let cancelled = false;
 
     const url = new URL(window.location.href);
+    if (signedOut) writeStorage(SIGNED_OUT_KEY, "1");
     if (url.searchParams.get("signed_out") === "1") {
       writeStorage(SIGNED_OUT_KEY, "1");
       url.searchParams.delete("signed_out");
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     }
 
-    const signinError = url.searchParams.has("error");
+    const failed = signinError || url.searchParams.has("error");
     const attemptedAt = Number(readStorage(ATTEMPTED_KEY) || "0");
     const suppressed =
-      signinError ||
+      failed ||
       readStorage(SIGNED_OUT_KEY) === "1" ||
       (Number.isFinite(attemptedAt) && attemptedAt > 0 && Date.now() - attemptedAt < COOLDOWN_MS);
 
@@ -107,7 +112,7 @@ export function LandingSession({
     return () => {
       cancelled = true;
     };
-  }, [sessionUrl, loginHref]);
+  }, [sessionUrl, loginHref, signedOut, signinError]);
 
   if (!state) return <>{children}</>;
 

@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Los ajustes de las dos herramientas: qué son, sus valores por defecto, los
  * presets, y los paneles que los editan.

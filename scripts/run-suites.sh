@@ -10,12 +10,22 @@
 #   ./scripts/run-suites.sh          # todas
 #   ./scripts/run-suites.sh auth     # una
 #
-# Necesita un build antes (`npm run build`). Sale con código distinto de cero si
-# algo falla, que es lo que lee CI.
+# Necesita un build antes. Sale con código distinto de cero si algo falla, que es
+# lo que lee CI.
 set -uo pipefail
 set -m
 
 cd "$(dirname "$0")/.."
+
+# El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
+# con PIXELFORGE_SERVER_CMD, cualquier otro que lea las mismas variables (HOSTNAME,
+# PORT, PIXELFORGE_*), p. ej. el de Node tras `npm run build`:
+#   PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" ./scripts/run-suites.sh
+# Ruta relativa a la raíz del repositorio, o absoluta. Las aserciones no cambian.
+SERVER_CMD="${PIXELFORGE_SERVER_CMD:-./build/pixelforge}"
+# Lo que se compiló: el propio binario, o el BUILD_ID de Next si arranca con node.
+COMPILADO=.next/BUILD_ID
+[ -f "${SERVER_CMD%% *}" ] && COMPILADO="${SERVER_CMD%% *}"
 
 PUERTO="${PORT:-3991}"
 export BASE="http://127.0.0.1:$PUERTO"
@@ -96,7 +106,7 @@ arrancar() {
     PIXELFORGE_ENROLL_URL="https://idp.example.invalid/if/flow/enroll-pixelforge/" \
     PORT="$PUERTO" \
     HOSTNAME=127.0.0.1 \
-    node .next/standalone/server.js >"$LOG" 2>&1 &
+    $SERVER_CMD >"$LOG" 2>&1 &
   servidor=$!
 
   for _ in $(seq 1 90); do
@@ -120,8 +130,8 @@ arrancar() {
     echo "en $PUERTO escucha otro servidor, no el de esta tirada"
     return 1
   fi
-  if [ "$(stat -c %Y "/proc/$escucha")" -lt "$(stat -c %Y .next/BUILD_ID)" ]; then
-    echo "el build es más nuevo que el servidor: falta un 'npm run build'"
+  if [ "$(stat -c %Y "/proc/$escucha")" -lt "$(stat -c %Y "$COMPILADO")" ]; then
+    echo "el build es más nuevo que el servidor: falta compilar ($COMPILADO)"
     return 1
   fi
   return 0

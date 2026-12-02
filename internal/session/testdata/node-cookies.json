@@ -1,0 +1,16 @@
+{
+ "secret": "secreto-de-vectores-con-mas-de-32-bytes!!",
+ "nowMs": 1764660000000,
+ "ttlHours": 12,
+ "withName": {
+  "token": "eyJzdWIiOiJhMWIyYzMtc3ViIiwiZW1haWwiOiJhbmFAZXhhbXBsZS5jb20iLCJuYW1lIjoiQW5hIFDDqXJleiBcInhcIiA8eT4gJiDigKggXHUwMDAxXHTwn6aKXFwiLCJpYXQiOjE3NjQ2NjAwMDAwMDAsImV4cCI6MTc2NDcwMzIwMDAwMH0.yJzXvIvw7FtHw_BluUz2kx8pqDIudDx4r9u71qnsKsI",
+  "sub": "a1b2c3-sub",
+  "email": "ana@example.com",
+  "name": "Ana Pérez \"x\" <y> &   \u0001\t🦊\\"
+ },
+ "withoutName": {
+  "token": "eyJzdWIiOiJvdHJvIiwiZW1haWwiOiJvdHJvQGV4YW1wbGUuY29tIiwiaWF0IjoxNzY0NjYwMDAwMDAwLCJleHAiOjE3NjQ3MDMyMDAwMDB9.DgqJZoPHvbPKIzsbwtB0GLHfgzLAtTgitKWBebpTDqw",
+  "sub": "otro",
+  "email": "otro@example.com"
+ }
+}

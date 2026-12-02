@@ -109,10 +109,11 @@ jobs:
           no-cache: ${{ startsWith(github.ref, 'refs/tags/') }}
           # The runtime stage pulls today's Debian and pip fixes (apt-get upgrade,
           # pip install --upgrade): a cached layer would ship stale packages and
-          # fail the scan below. Only the build stage, keyed by lockfile and
-          # source, is reused. Tags already build everything without cache, and
-          # buildx refuses --no-cache together with --no-cache-filter: the
-          # filter applies only outside tags (v0.8.2 failed to publish on it).
+          # fail the scan below. Only the Node (assets) and Go (build) stages,
+          # keyed by lockfiles and source, are reused. Tags already build
+          # everything without cache, and buildx refuses --no-cache together
+          # with --no-cache-filter: the filter applies only outside tags (v0.8.2
+          # failed to publish on it).
           no-cache-filters: ${{ !startsWith(github.ref, 'refs/tags/') && 'runtime' || '' }}
 
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

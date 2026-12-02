@@ -1,8 +1,22 @@
-.git
-.next
-node_modules
-.pixelforge-tmp
+# Nunca credenciales ni imágenes de quien sube.
 .env
-.env.local
+.env.*
+*.pem
+.pixelforge-tmp
+
+# Las dependencias y la interfaz se construyen dentro de la imagen. Sobre todo
+# internal/web/dist: lo que embebe el binario sale del `vite build` de la propia
+# imagen, nunca de lo que dejara un build local en esta máquina.
+node_modules
+internal/web/dist
+build
+/pixelforge
+.next
+*.tsbuildinfo
+
+# Material del repositorio y artefactos locales.
+.git
+.github
 __pycache__
 *.pyc
+*.log

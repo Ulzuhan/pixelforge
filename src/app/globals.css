@@ -1,9 +1,22 @@
-@import "tailwindcss";
+/* Las clases salen de src/ y de la plantilla de Go (abajo), no de todo el
+   repositorio: el build local y el de la imagen, que solo copia esas dos cosas,
+   generan el mismo CSS. */
+@import "tailwindcss" source("..");
 
 /* Primitivas de marca de KaiCorp Labs: las consumen la cabecera, el pie y el menú
    de cuenta (cromado común, sincronizado desde el repo kaicorplabs). El resto de
    la aplicación usa su propia paleta, definida aquí debajo. */
 @import "./kaicorp.css";
+
+/* El documento lo escribe Go (internal/web/templates/document.html), clases de
+   <html> y <body> incluidas: Tailwind tiene que leerlo para generarlas. */
+@source "../../internal/web/templates";
+
+/* React monta en #app, entre <body> y la cabecera, la página y el pie, que con Next
+   eran hijos directos: la columna flex del body tiene que ver a través de él. */
+#app {
+  display: contents;
+}
 
 /* ══════════════════════════════════════════════════════════════════════
    Pixelforge — tokens

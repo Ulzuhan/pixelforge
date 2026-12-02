@@ -2,11 +2,13 @@
 
 PixelForge procesa entradas no confiables con librerías nativas y redes neuronales. Debe publicarse como **una sola instancia** detrás de un proxy HTTPS. La cola y el rate limit viven en memoria: varias réplicas no comparten sus contadores y multiplican el máximo real de procesos.
 
+Desde 0.9.0 el servidor es un único binario Go, `pixelforge`, con la interfaz React (compilada con Vite) embebida dentro; el trabajo lo sigue haciendo `python/process.py` en un proceso por trabajo. La imagen lleva Python y el binario, y ningún Node: Node solo compila la interfaz y corre las suites.
+
 ## Docker Compose
 
 1. Copia `.env.example` a `.env`. Genera `PIXELFORGE_SESSION_SECRET` con `openssl rand -hex 32` y configura OIDC. Añade `PIXELFORGE_ENROLL_URL` con el flujo de alta de tu proveedor: es el botón «Request an account» de la portada y sin ella no aparece — que es lo correcto si tu proveedor no tiene alta autoservicio.
 2. Construye y arranca con `docker compose up -d --build`.
-3. **Los modelos se descargan al primer arranque, verificados**: el entrypoint baja los cuatro ONNX permitidos a `/models` (~400 MB) y comprueba su sha256 contra los valores fijados en `scripts/container-entrypoint.mjs` — si el origen sirviera otros bytes, el servicio se niega a arrancar. El healthcheck da 5 minutos de margen a ese primer arranque; los siguientes son inmediatos porque `/models` es persistente. Sin salida a internet, siembra el volumen copiando los `.onnx` a mano: si ya existen, no se descarga nada.
+3. **Los modelos se descargan al primer arranque, verificados**: antes de escuchar, el binario baja los cuatro ONNX permitidos a `/models` (~400 MB) y comprueba su sha256 contra los valores fijados en su código — si el origen sirviera otros bytes, el servicio se niega a arrancar. El healthcheck (`pixelforge health`) da 5 minutos de margen a ese primer arranque; los siguientes son inmediatos porque `/models` es persistente. Sin salida a internet, siembra el volumen copiando los `.onnx` a mano: si ya existen no se descargan, pero su sha256 se comprueba igual que el de una descarga.
 4. Publica sólo el proxy TLS. Compose enlaza PixelForge a `127.0.0.1:3458`.
 
 El contenedor corre sin root, sin capacidades, con raíz de solo lectura y subidas en un tmpfs privado. Si montas `/work` como `tmpfs` (por ejemplo `mode=1777` en Podman rootless), fija `PIXELFORGE_TMP_DIR=/work/jobs` y un volumen escribible para revocaciones con `PIXELFORGE_STATE_DIR=/state`. Con la cola FIFO única por defecto (`PIXELFORGE_MAX_JOBS=1`, `PIXELFORGE_MAX_QUEUE=12`), los trabajos de `/api/removebg` y `/api/vectorize` corren de uno en uno y solo arrancan si quedan al menos `PIXELFORGE_MIN_MEM_AVAILABLE_MB` (`1024` MiB en host) y `PIXELFORGE_MIN_CGROUP_FREE_MB` (`768` MiB en cgroup), reintentando cada `PIXELFORGE_MEM_POLL_MS` (`1500` ms) hasta `PIXELFORGE_MAX_WAIT_MS` (`90000` ms); con 2,5 GiB de techo de contenedor y `PIXELFORGE_MAX_PIXELS=25000000` cabe holgadamente hasta 24 MP de 1 en 1. El endpoint de salud `GET /api/health` responde `200 {"ok":true}` sin pasar por OIDC.
@@ -27,7 +29,7 @@ location / {
 }
 ```
 
-La aplicación también corta multipart en streaming a 50 MiB; el límite del proxy protege recursos antes de que Node reciba la petición.
+La aplicación también corta multipart en streaming a 50 MiB; el límite del proxy protege recursos antes de que el servidor reciba la petición.
 
 ## Release y vuelta atrás
 
@@ -35,13 +37,15 @@ Cada candidata se prueba contra la release anterior publicada, resuelta sola y
 verificada por su ejecución firmada: anterior → candidata → anterior en ARM64,
 sobre el mismo estado y con drenaje. `docker.yml` lo hace sobre los bytes exactos
 antes de crear el índice y los tags. `release/deploy.json` declara si el host
-del CD puede desplegarla sin intervención; un cambio en `src/lib/revocaciones.ts`
-exige `manual`. Detalle en [deploy/rehearsal](deploy/rehearsal/README.md).
+del CD puede desplegarla sin intervención; un cambio en el código que escribe
+`revocaciones.json` (`PERSISTENCE` en `scripts/rollback-baseline.py`) exige
+`manual`. Detalle en [deploy/rehearsal](deploy/rehearsal/README.md).
 
 ## Caché de la imagen publicada
 
-`docker.yml` reutiliza la caché de BuildKit solo en la etapa `build`: `npm ci` y
-`next build` dependen del lock y del código, así que su clave de caché es fiel.
+`docker.yml` reutiliza la caché de BuildKit solo en las etapas `assets` (`npm ci`
+y `vite build`) y `build` (`go build`): dependen de los locks y del código, así
+que su clave de caché es fiel.
 La etapa `runtime` se construye siempre de cero (`no-cache-filters: runtime`),
 porque su `apt-get upgrade` y su `pip install --upgrade pip setuptools` dependen
 del día en que se ejecutan, no del repositorio. Con caché, un push a `main`
@@ -55,7 +59,8 @@ Trivy no cambia: CRITICAL y HIGH con arreglo publicado, sin excepciones.
 
 No hay endpoint HTTP de control. La imagen usa un socket Unix `0600` dentro
 de un directorio `0700` nuevo en el tmpfs privado `/tmp`. No expongas ni
-compartas ese directorio. En un standalone manual es optativo:
+compartas ese directorio. Fuera del contenedor (el binario a mano o con systemd)
+es optativo:
 `PIXELFORGE_DRAIN_DIR` debe apuntar a un directorio absoluto aún inexistente,
 en un padre privado o con sticky bit.
 
@@ -69,11 +74,12 @@ podman exec "$cid" /usr/local/bin/pixelforge-drain begin "$token"
 podman exec "$cid" /usr/local/bin/pixelforge-drain status "$token"
 ```
 
-`/usr/local/bin/pixelforge-drain` es la ruta neutra desde 0.8.2: un envoltorio
-de `scripts/drain-control.mjs` en la imagen Node y un subcomando del binario en
-la Go, que no lleva Node. El contrato es el mismo: JSON por stdout, salida 0
-si el socket respondió `ok` y 2 en cualquier otro caso. Las imágenes hasta
-0.8.1 solo tienen `node scripts/drain-control.mjs`, con los mismos argumentos.
+`/usr/local/bin/pixelforge-drain` es la ruta neutra desde 0.8.2: desde 0.9.0 un
+envoltorio `sh` de `pixelforge drain`, el subcomando del binario; en 0.8.2–0.8.3
+envolvía `node scripts/drain-control.mjs`. El contrato es el mismo: JSON por
+stdout, salida 0 si el socket respondió `ok` y 2 en cualquier otro caso. Las
+imágenes hasta 0.8.1 solo tienen `node scripts/drain-control.mjs`, con los
+mismos argumentos.
 
 `begin` cierra la admisión en ambas rutas antes de leer el multipart; rechaza
 nuevos trabajos con 503/Retry-After sin publicar contadores. Los admitidos,
@@ -95,13 +101,13 @@ automatices la primera transición desde una versión sin este mecanismo:
 requiere ventana supervisada con corte de admisión externo y política
 explícita para trabajos que no se pueden medir.
 
-La prueba `npm run test:drain` usa el servidor construido, dos peticiones
+La prueba `npm run test:drain` usa el binario construido, dos peticiones
 autenticadas ficticias, un procesador sin modelos y un socket local. Comprueba
 drenaje/retorno a servicio, no inferencia ni un corte ARM64 de producción.
 
 ## systemd
 
-Instala el standalone en `/opt/pixelforge`, el venv en `/opt/pixelforge-venv`, crea el usuario `pixelforge` y los directorios `/var/lib/pixelforge/{tmp,models}` con modo `0700`. Copia `deploy/pixelforge.service`, coloca secretos con permisos `0600` en `/etc/pixelforge.env`, ejecuta `systemctl daemon-reload` y habilita la unidad.
+Compila la interfaz y el binario (`npm ci && npm run build`, y después `CGO_ENABLED=0 go build -trimpath -o build/pixelforge ./cmd/pixelforge`: la interfaz queda dentro). Instala el binario en `/usr/local/bin/pixelforge`, `python/` en `/opt/pixelforge/python` (el directorio de trabajo de la unidad, desde donde se lanza `python/process.py`) y el venv en `/opt/pixelforge-venv`; crea el usuario `pixelforge` y los directorios `/var/lib/pixelforge/{tmp,models}` con modo `0700`. Copia `deploy/pixelforge.service`, coloca secretos con permisos `0600` en `/etc/pixelforge.env`, ejecuta `systemctl daemon-reload` y habilita la unidad.
 
 ## Privacidad, modelos y backups
 
@@ -117,7 +123,7 @@ Supervisa respuestas 401/403/413/429/503/500, longitud de cola, memoria, espacio
 
 ## Puerta de despliegue
 
-Ejecuta `npm ci`, instala el lock auditado `python/requirements.lock`, y después `npm run lint`, `npm run build`, `npx tsc --noEmit`, `npm test`, `npm audit --omit=dev`, `pip-audit -r python/requirements.lock`. No despliegues con una comprobación roja.
+Ejecuta `npm ci`, instala el lock auditado `python/requirements.lock`, y después `npm run typecheck`, `npm run lint`, `npm run build`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 go build -trimpath -o build/pixelforge ./cmd/pixelforge`, las suites contra ese binario (`npm test`, `npm run test:drain`, `npm run test:backchannel`), `npm audit --omit=dev` y `pip-audit -r python/requirements.lock`. No despliegues con una comprobación roja.
 
 ## Lo que se le exige al proxy de delante
 

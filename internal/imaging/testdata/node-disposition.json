@@ -1,0 +1,46 @@
+{
+ "x.png": [
+  "inline; filename=\"x-nobg.png\"; filename*=UTF-8''x-nobg.png",
+  "attachment; filename=\"x.svg\"; filename*=UTF-8''x.svg"
+ ],
+ "diseño ñandú.png": [
+  "inline; filename=\"dise_o _and_-nobg.png\"; filename*=UTF-8''dise%C3%B1o%20%C3%B1and%C3%BA-nobg.png",
+  "attachment; filename=\"dise_o _and_.svg\"; filename*=UTF-8''dise%C3%B1o%20%C3%B1and%C3%BA.svg"
+ ],
+ "日本語.png": [
+  "inline; filename=\"___-nobg.png\"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E-nobg.png",
+  "attachment; filename=\"___.svg\"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E.svg"
+ ],
+ "🦊 fox.jpeg": [
+  "inline; filename=\"__ fox-nobg.png\"; filename*=UTF-8''%F0%9F%A6%8A%20fox-nobg.png",
+  "attachment; filename=\"__ fox.svg\"; filename*=UTF-8''%F0%9F%A6%8A%20fox.svg"
+ ],
+ "x\";\r\nX-Inyectada: si\r\n\r\n.png": [
+  "inline; filename=\"x_;__X-Inyectada: si____-nobg.png\"; filename*=UTF-8''x_%3B__X-Inyectada%3A%20si____-nobg.png",
+  "attachment; filename=\"x_;__X-Inyectada: si____.svg\"; filename*=UTF-8''x_%3B__X-Inyectada%3A%20si____.svg"
+ ],
+ "  .png": [
+  "inline; filename=\"image-nobg.png\"; filename*=UTF-8''image-nobg.png",
+  "attachment; filename=\"image.svg\"; filename*=UTF-8''image.svg"
+ ],
+ "a.b.c": [
+  "inline; filename=\"a.b-nobg.png\"; filename*=UTF-8''a.b-nobg.png",
+  "attachment; filename=\"a.b.svg\"; filename*=UTF-8''a.b.svg"
+ ],
+ "it's (fine)!*.png": [
+  "inline; filename=\"it's (fine)!*-nobg.png\"; filename*=UTF-8''it%27s%20%28fine%29%21%2A-nobg.png",
+  "attachment; filename=\"it's (fine)!*.svg\"; filename*=UTF-8''it%27s%20%28fine%29%21%2A.svg"
+ ],
+ "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png": [
+  "inline; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nobg.png\"; filename*=UTF-8''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nobg.png",
+  "attachment; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.svg\"; filename*=UTF-8''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.svg"
+ ],
+ "  trim me  .png": [
+  "inline; filename=\"trim me-nobg.png\"; filename*=UTF-8''trim%20me-nobg.png",
+  "attachment; filename=\"trim me.svg\"; filename*=UTF-8''trim%20me.svg"
+ ],
+ "x.": [
+  "inline; filename=\"x.-nobg.png\"; filename*=UTF-8''x.-nobg.png",
+  "attachment; filename=\"x..svg\"; filename*=UTF-8''x..svg"
+ ]
+}

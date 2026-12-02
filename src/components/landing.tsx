@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { LandingSession } from "./landing-session";
 import {
   IconArrow,
@@ -16,9 +16,9 @@ import {
 /**
  * Lo que ve quien no tiene sesión.
  *
- * Servida desde el servidor y sin JavaScript de cliente: es lo primero que carga
- * un desconocido y nada de esto necesita hidratarse para ser útil. El antes y
- * después de la portada es un barrido animado sólo con CSS.
+ * Es lo primero que carga un desconocido: la monta React sobre el marco que
+ * pinta Go, y no pide nada al servidor para dibujarse. El antes y después de la
+ * portada es un barrido animado sólo con CSS.
  *
  * `enrollUrl` —dónde se pide cuenta— llega por parámetro y sale del entorno. Sin
  * él no hay botón de alta y entrar pasa a ser la acción principal, que es la
@@ -27,9 +27,13 @@ import {
 export function Landing({
   enrollUrl,
   accountSessionUrl = null,
+  signedOut = false,
+  signinError = false,
 }: {
   enrollUrl?: string | null;
   accountSessionUrl?: string | null;
+  signedOut?: boolean;
+  signinError?: boolean;
 }) {
   return (
     <main className="relative flex-1 overflow-x-clip">
@@ -51,7 +55,12 @@ export function Landing({
             images to somebody else&apos;s server. This one runs on our machine and keeps nothing.
           </p>
 
-          <LandingSession sessionUrl={accountSessionUrl} loginHref="/api/auth/login">
+          <LandingSession
+            sessionUrl={accountSessionUrl}
+            loginHref="/api/auth/login"
+            signedOut={signedOut}
+            signinError={signinError}
+          >
             <div className="rise rise-3 mt-8 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
               {enrollUrl && (
                 <a href={enrollUrl} className="btn btn-primary btn-lg">

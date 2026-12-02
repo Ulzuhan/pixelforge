@@ -1,0 +1,49 @@
+{{/*
+  The HTML document of every page: what src/app/layout.tsx rendered under Next, minus
+  the React tree. React mounts on #app and draws the header, the page and the footer;
+  which page, and what it needs from the server, are the data-* attributes Go writes on
+  #app (internal/page/page.go lists them).
+
+  Every <script> and every stylesheet carries this response's CSP nonce. The classes
+  of <html> and <body> are Tailwind's: src/app/globals.css reads this file (@source)
+  so that the build generates them.
+*/}}
+{{define "document"}}<!DOCTYPE html>
+<html lang="{{.Lang}}" class="h-full antialiased"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script{{with .Nonce}} nonce="{{.}}"{{end}}>(function(){try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=s;}}catch(_){}})();</script>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fafc">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070a12">
+{{range .Build.Fonts}}<link rel="preload" href="{{.}}" as="font" type="font/woff2" crossorigin="">
+{{end}}{{range .Build.Styles}}<link rel="stylesheet" href="{{.}}"{{with $.Nonce}} nonce="{{.}}"{{end}}>
+{{end}}{{with .Build.Script}}<script type="module" src="{{.}}"{{with $.Nonce}} nonce="{{.}}"{{end}}></script>
+{{end}}{{range .Build.Preload}}<link rel="modulepreload" href="{{.}}"{{with $.Nonce}} nonce="{{.}}"{{end}}>
+{{end}}<title>{{.Title}}</title>
+<meta name="description" content="{{.Description}}">
+{{if .NoIndex}}<meta name="robots" content="noindex">
+{{end}}{{with .Origin}}<link rel="canonical" href="{{.}}/">
+{{end}}<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+{{with .Origin}}<meta property="og:url" content="{{.}}/">
+{{end}}<meta property="og:site_name" content="Pixelforge">
+<meta property="og:locale" content="en_US">
+{{with .Origin}}<meta property="og:image" content="{{.}}/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{$.ImageAlt}}">
+{{end}}<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{.Description}}">
+{{with .Origin}}<meta name="twitter:image" content="{{.}}/og.jpg">
+<meta name="twitter:image:width" content="1200">
+<meta name="twitter:image:height" content="630">
+<meta name="twitter:image:alt" content="{{$.ImageAlt}}">
+{{end}}</head>
+<body class="flex min-h-full flex-col bg-bg text-ink">
+<div id="app" data-page="{{.Page}}"{{.Mount}}></div>
+</body>
+</html>
+{{end}}

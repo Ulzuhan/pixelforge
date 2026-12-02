@@ -59,7 +59,7 @@ models_ok
 install -m 0444 "$here/runtime.py" "$root/probe/"
 secret=$(openssl rand -hex 32)
 iat=$(( $(date +%s%3N) - 1000 ))
-# Nothing below runs node inside a container: the Go image will not have it.
+# Nothing below runs node inside a container: the Go image does not have it.
 # Probes use the Python every PixelForge image ships for the processor.
 ready(){
   docker exec "$cid" python3 -I -c 'import json, urllib.request as r
@@ -67,20 +67,17 @@ with r.urlopen("http://127.0.0.1:3458/api/health", timeout=0.5) as res:
     raise SystemExit(0 if res.status == 200 and json.load(res).get("ok") is True else 1)' >/dev/null 2>&1
 }
 # The KaiCorp CD drains the active container by running its ficha argv inside
-# it. From 0.8.2 that is the neutral path /usr/local/bin/pixelforge-drain (a
-# Node wrapper in 0.8.x, a subcommand of the Go binary later).
+# it: the neutral path /usr/local/bin/pixelforge-drain, a Node wrapper in
+# 0.8.2-0.8.3 and the Go binary's `drain` subcommand from 0.9.0. Both sides of
+# the pair must have it, the previous release included: the CD drains the Go
+# image and a return to the previous one through that same argv, and a release
+# without it (up to 0.8.1, which only shipped `node scripts/drain-control.mjs`)
+# is refused here rather than drained some other way.
 drain_cli(){
   local label=$1; shift
-  if docker exec "$cid" test -x /usr/local/bin/pixelforge-drain; then
-    docker exec "$cid" /usr/local/bin/pixelforge-drain "$@"
-  elif [[ $label != candidate ]]; then
-    # FALLBACK, previous image only: releases up to 0.8.1 predate the neutral
-    # path and only ship the Node CLI, which is the argv the CD used for them.
-    # Drop it once no supported rollback target is older than 0.8.2.
-    docker exec "$cid" node scripts/drain-control.mjs "$@"
-  else
-    die "candidate lacks /usr/local/bin/pixelforge-drain"
-  fi
+  docker exec "$cid" test -x /usr/local/bin/pixelforge-drain ||
+    die "$label image lacks /usr/local/bin/pixelforge-drain"
+  docker exec "$cid" /usr/local/bin/pixelforge-drain "$@"
 }
 # Before every stop, drain like the CD: begin with a fresh lease, then poll
 # status on the same instance until it is ready. Any failure stops the run.

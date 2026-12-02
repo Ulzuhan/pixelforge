@@ -8,12 +8,19 @@
 !.yarn/releases
 !.yarn/versions
 
-# next.js
+# The Vite build, embedded into the Go binary. Only the placeholder that lets
+# `go:embed all:dist` compile before the first build is committed.
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+
+# Left behind by the Next.js server this replaced
 /.next/
 /out/
 
-# production
+# production: `go build -o build/pixelforge ./cmd/pixelforge`, or a bare
+# `go build ./cmd/pixelforge` at the root
 /build
+/pixelforge
 
 # misc
 .DS_Store
@@ -33,7 +40,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # pixelforge uploads (generated at runtime)
 .pixelforge-tmp/
