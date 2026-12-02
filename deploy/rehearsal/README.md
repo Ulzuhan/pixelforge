@@ -4,9 +4,10 @@ Every candidate is tested against the release the KaiCorp CD host will be
 running when it reaches it: the previous published release.
 
 1. `scripts/rollback-baseline.py verify` resolves the highest `v0.x.y` tag not
-   newer than `package.json` that is not the commit under test, and verifies
-   its successful `docker.yml` run and signed attestation (source, run,
-   attempt, digest, GitHub-hosted runner). A reviewed `release/rollback.json`
+   newer than `package.json` that is not the commit under test and whose own
+   `docker.yml` run succeeded (a tag that never published, like `v0.8.2`, is
+   skipped: the CD never ran it), and verifies that run and its signed
+   attestation (source, run, attempt, digest, GitHub-hosted runner). A reviewed `release/rollback.json`
    overrides the resolution when an exact pair must be pinned by hand.
 2. Both architectures are built with
    `io.kaicorp.pixelforge.rollback-image` set to that exact previous image.

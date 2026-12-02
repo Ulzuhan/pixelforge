@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -75,11 +76,21 @@ class ResolveTests(unittest.TestCase):
         return [{"name": name, "commit": {"sha": sha}} for name, sha in pairs]
 
     def resolve_with(self, version, head, tags, runs):
+        def github(*args):
+            # Like the API: the tag listing, or the successful runs of one tag (`branch=`).
+            url = args[-1]
+            if "/tags?" in url:
+                return tags
+            branch = re.search(r"[?&]branch=([^&]+)", url)[1]
+            return {"workflow_runs": [r for r in runs if r["head_branch"] == branch]}
         with patch.object(baseline, "current_version", return_value=version), \
                 patch.object(baseline, "head", return_value=head), \
                 patch.object(baseline, "registry_digest", return_value="sha256:" + "d" * 64), \
-                patch.object(baseline, "command", side_effect=[tags, {"workflow_runs": runs}]) as command:
+                patch.object(baseline, "command", side_effect=github) as command:
             return baseline.resolve(), command
+
+    def queried(self, command):
+        return [re.search(r"[?&]branch=([^&]+)", c.args[-1])[1] for c in command.call_args_list if "branch=" in c.args[-1]]
 
     def published(self, tag, sha, run_id=7, attempt=1):
         return {"id": run_id, "run_attempt": attempt, "head_sha": sha, "path": ".github/workflows/docker.yml",
@@ -119,6 +130,27 @@ class ResolveTests(unittest.TestCase):
             self.resolve_with("0.8.3", "c" * 40, self.tags(("v0.8.3", "c" * 40)), [])
         with self.assertRaises(baseline.Refused):
             self.resolve_with("0.8.4", "e" * 40, self.tags(("v0.8.3", "c" * 40)), [self.published("v0.8.3", "0" * 40)])
+
+    def test_a_tag_that_never_published_is_skipped(self):
+        # v0.8.2: tagged, but buildx refused the build, so the CD host still runs v0.8.1.
+        tags = self.tags(("v0.8.2", "b" * 40), ("v0.8.1", "a" * 40), ("v0.8.0", "9" * 40))
+        runs = [self.published("v0.8.1", "a" * 40, 4), self.published("v0.8.0", "9" * 40, 3)]
+        data, command = self.resolve_with("0.8.3", "f" * 40, tags, runs)
+        self.assertEqual((data["version"], data["source"], data["run"]), ("0.8.1", "a" * 40, 4))
+        self.assertEqual(self.queried(command), ["v0.8.2", "v0.8.1"])
+        self.assertTrue(all("status=success" in c.args[-1] for c in command.call_args_list if "branch=" in c.args[-1]))
+
+    def test_a_run_of_another_commit_does_not_publish_the_tag(self):
+        tags = self.tags(("v0.8.2", "b" * 40), ("v0.8.1", "a" * 40))
+        runs = [self.published("v0.8.2", "0" * 40, 8), self.published("v0.8.1", "a" * 40, 4)]
+        data, _ = self.resolve_with("0.8.3", "f" * 40, tags, runs)
+        self.assertEqual(data["version"], "0.8.1")
+
+    def test_without_any_published_release_nothing_is_built(self):
+        tags = self.tags(("v0.8.2", "b" * 40), ("v0.8.1", "a" * 40))
+        with self.assertRaises(baseline.Refused) as refused:
+            self.resolve_with("0.8.3", "f" * 40, tags, [])
+        self.assertIn("published", str(refused.exception))
 
     def test_reviewed_pin_overrides_the_resolution(self):
         with tempfile.TemporaryDirectory() as tmp:
