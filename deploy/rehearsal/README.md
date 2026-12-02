@@ -28,17 +28,17 @@ running when it reaches it: the previous published release.
    The four public model weights are fetched and checked by SHA-256 first and
    mounted read-only.
 
-   Nothing runs `node` inside a container: the Go image will not have it. The
-   probes (`runtime.py`, readiness) use the standard library of the Python
-   every image ships for the processor. The one exception is explicit in
-   `rehearsal.sh`: a **previous** image without the neutral drain path
-   (releases up to 0.8.1) is drained with its own `node
-   scripts/drain-control.mjs`, the argv the CD used for it. The candidate never
-   falls back.
+   Nothing runs `node` inside a container: the Go image (0.9.0 on) does not
+   have it. The probes (`runtime.py`, readiness) use the standard library of
+   the Python every image ships for the processor, and every version is
+   drained through `/usr/local/bin/pixelforge-drain` (a Node wrapper in
+   0.8.2–0.8.3, the binary's `drain` subcommand from 0.9.0). There is no
+   fallback: a previous release without that path (up to 0.8.1) cannot be
+   drained by the CD's argv, so it cannot be the other half of the pair.
 4. `release/deploy.json` declares the CD lane: `{"deploy": "auto"}` or
-   `{"deploy": "manual", "reason": "..."}`. CI refuses `auto` when
-   `src/lib/revocaciones.ts` (the only persistent format) changed since the
-   previous release.
+   `{"deploy": "manual", "reason": "..."}`. CI refuses `auto` when the code
+   that writes the only persistent format, `revocaciones.json`, changed since
+   the previous release (`PERSISTENCE` in `scripts/rollback-baseline.py`).
 
 In `docker.yml` the rehearsal runs on the exact ARM64 bytes just pushed by
 digest; the multi-arch index and its tags are only created after it passes.
