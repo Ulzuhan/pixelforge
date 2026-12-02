@@ -107,7 +107,9 @@ drenaje/retorno a servicio, no inferencia ni un corte ARM64 de producción.
 
 ## systemd
 
-Compila la interfaz y el binario (`npm ci && npm run build`, y después `CGO_ENABLED=0 go build -trimpath -o build/pixelforge ./cmd/pixelforge`: la interfaz queda dentro). Instala el binario en `/usr/local/bin/pixelforge`, `python/` en `/opt/pixelforge/python` (el directorio de trabajo de la unidad, desde donde se lanza `python/process.py`) y el venv en `/opt/pixelforge-venv`; crea el usuario `pixelforge` y los directorios `/var/lib/pixelforge/{tmp,models}` con modo `0700`. Copia `deploy/pixelforge.service`, coloca secretos con permisos `0600` en `/etc/pixelforge.env`, ejecuta `systemctl daemon-reload` y habilita la unidad.
+Compila la interfaz y el binario (`npm ci && npm run build`, y después `CGO_ENABLED=0 go build -trimpath -o build/pixelforge ./cmd/pixelforge`: la interfaz queda dentro). Instala el binario en `/usr/local/bin/pixelforge`, `python/` en `/opt/pixelforge/python` (el directorio de trabajo de la unidad, desde donde se lanza `python/process.py`) y el venv en `/opt/pixelforge-venv` con `python/requirements.lock`; crea el usuario `pixelforge` y los directorios `/var/lib/pixelforge/{tmp,models}` con modo `0700`. Copia `deploy/pixelforge.service`, coloca secretos con permisos `0600` en `/etc/pixelforge.env`, ejecuta `systemctl daemon-reload` y habilita la unidad.
+
+La unidad ejecuta el binario Go y nada de Node; `NODE_ENV=production` conserva el nombre que tenía con Node porque es la variable con la que el binario marca `Secure` la cookie de sesión. Arranca `pixelforge` a secas, que sirve sin tocar los modelos: descárgalos y verifícalos antes, y tras cada cambio de versión, con `sudo -u pixelforge U2NET_HOME=/var/lib/pixelforge/models /usr/local/bin/pixelforge models` (lo mismo que hace `pixelforge container` en la imagen antes de escuchar).
 
 ## Privacidad, modelos y backups
 
