@@ -47,7 +47,8 @@ porque su `apt-get upgrade` y su `pip install --upgrade pip setuptools` dependen
 del día en que se ejecutan, no del repositorio. Con caché, un push a `main`
 publicaba los paquetes de Debian de la última vez que cambió esa capa y Trivy
 lo paraba con CVE ya corregidas (run 46443941224: `libzstd1` y `zlib1g`). Los
-tags `v*` siguen construyéndose enteros sin caché (`no-cache`). El umbral de
+tags `v*` siguen construyéndose enteros sin caché (`no-cache`), sin el filtro: buildx
+rechaza `--no-cache` junto a `--no-cache-filter`. El umbral de
 Trivy no cambia: CRITICAL y HIGH con arreglo publicado, sin excepciones.
 
 ## Drenaje privado antes de parar el contenedor

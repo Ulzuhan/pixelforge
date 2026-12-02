@@ -21,6 +21,10 @@ Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 - Drop `libgl1` and `libglib2.0-0` from the runtime. Only OpenCV needs them;
   rembg 2.0.88 neither declares nor imports it and it is not in the lock. They
   pulled in Mesa.
+- Publish from tags again: `docker.yml` passed `--no-cache` and
+  `--no-cache-filter` together on tag builds, which buildx refuses, so the
+  first `v0.8.2` push published nothing. The runtime filter now applies only
+  outside tags, which already build everything without cache.
 
 No storage-format, API, session or runtime-configuration change.
 `release/deploy.json` stays `auto`.
