@@ -1,12 +1,38 @@
-FROM node:24-bookworm-slim AS build
+# La interfaz se compila con Node y va dentro del binario Go; el runtime lleva
+# Python para el procesador y el binario, y ningún Node.
+
+FROM node:24-alpine AS assets
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
+# Vite, Tailwind y TypeScript son dependencias de desarrollo: instalación
+# completa. Sin scripts: los nativos que usa el build (rolldown, el oxide de
+# Tailwind) llegan como dependencias opcionales ya compiladas.
+RUN npm ci --ignore-scripts
+# PostCSS (Tailwind) corre dentro de `vite build` desde postcss.config.mjs: sin
+# él el build "funciona" y sale una página sin estilos, así que se copia a mano.
+COPY vite.config.mts tsconfig.json postcss.config.mjs ./
+COPY public ./public
+COPY src ./src
+# Las clases de <html> y <body> las escribe Go en esta plantilla, y Tailwind la
+# lee (@source en globals.css) para generarlas.
+COPY internal/web/templates ./internal/web/templates
+RUN npx vite build
+
+FROM golang:1.27.4-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum* ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+# La interfaz sale de la etapa de arriba y NUNCA del host: internal/web/dist
+# está en .dockerignore, así que un `vite build` local no decide qué se embebe.
+COPY --from=assets /app/internal/web/dist ./internal/web/dist
+# Estático y reproducible: sin cgo y sin rutas de construcción en el binario.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /pixelforge ./cmd/pixelforge
 
 FROM python:3.13-slim-bookworm AS runtime
-COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# Las mismas variables que la imagen Node, NODE_ENV incluida: en producción es
+# la que pide la cookie de sesión Secure.
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3458 \
     PIXELFORGE_PYTHON=/opt/venv/bin/python3 PIXELFORGE_TMP_DIR=/work \
     U2NET_HOME=/models \
@@ -21,21 +47,18 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3458 \
 # Sin libgl1 ni libglib2.0-0: solo los pide OpenCV, que rembg 2.0.88 ni declara
 # ni importa y no está en el lock; arrastraban Mesa. Lo confirma test-process
 # con los modelos reales en amd64 y arm64.
-# npm/npx/yarn fuera: el runtime ejecuta node y python, nunca npm — su CLI trae
-# node_modules propios que salen en los escáneres y jamás se usarían.
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libstdc++6 libgomp1 ca-certificates \
     && python3 -m venv /opt/venv \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+    && rm -rf /var/lib/apt/lists/*
 COPY python/requirements.lock /tmp/requirements.lock
 # El mismo Python 3.13 en CI y en el runtime, con las ruedas del lock.
 # pip y setuptools al día ANTES de instalar.
 # Y pip FUERA al terminar: el runtime nunca instala nada, y pip vendoriza sus
 # propias dependencias (pip/_vendor/msgpack 1.1.2, con su out-of-bounds
-# conocido) que los escáneres ven aunque jamás se ejecuten. Mismo criterio que
-# quitar npm: herramienta de construcción, no de servicio. setuptools se queda
-# — pkg_resources sí se importa en tiempo de ejecución.
+# conocido) que los escáneres ven aunque jamás se ejecuten. Herramienta de
+# construcción, no de servicio. setuptools se queda — pkg_resources sí se
+# importa en tiempo de ejecución.
 RUN /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools \
     && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.lock && rm /tmp/requirements.lock \
     && /opt/venv/bin/pip uninstall -y pip \
@@ -43,24 +66,25 @@ RUN /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools \
 WORKDIR /app
 # uid fijo y alto a propósito: es la política de las cinco imágenes (10001), no
 # choca con usuarios del sistema del host y los bind mounts saben a quién
-# pertenecer. Sin él, --system asignaba el siguiente uid libre (999 aquí).
+# pertenecer. EL MISMO que en las imágenes Node: /models y el estado son suyos.
 RUN groupadd --system --gid 10001 pixelforge && useradd --system --uid 10001 --gid pixelforge --home /nonexistent pixelforge \
     && mkdir /work /models && chown pixelforge:pixelforge /work /models
-COPY --from=build --chown=pixelforge:pixelforge /app/.next/standalone ./
-COPY --from=build --chown=pixelforge:pixelforge /app/.next/static ./.next/static
-COPY --from=build --chown=pixelforge:pixelforge /app/public ./public
-COPY --from=build --chown=pixelforge:pixelforge /app/python ./python
-COPY --from=build --chown=pixelforge:pixelforge /app/scripts/container-entrypoint.mjs ./scripts/container-entrypoint.mjs
-COPY --chown=pixelforge:pixelforge scripts/drain-control.mjs ./scripts/drain-control.mjs
-# Ruta neutra del drenaje, de root y sin escritura para el servicio: el CD la
-# ejecuta dentro del contenedor y la imagen Go tendrá la misma, sin Node.
+# El procesador, en /app/python como siempre: el servidor lo lanza desde aquí.
+COPY --chown=pixelforge:pixelforge python ./python
+# El servidor, con la interfaz embebida: aquí no hay node, npm ni node_modules.
+# De root y sin escritura para el servicio, como la ruta del drenaje.
+COPY --from=build /pixelforge /usr/local/bin/pixelforge
+# Ruta neutra del drenaje, la misma que en 0.8.2–0.8.3: el CD la ejecuta dentro
+# del contenedor y ahora es el subcomando `drain` del binario.
 COPY --chmod=0755 scripts/pixelforge-drain /usr/local/bin/pixelforge-drain
 USER pixelforge
 EXPOSE 3458
 # start-period largo a conciencia: un primer arranque con el volumen de modelos
 # vacío descarga ~400 MB verificados antes de escuchar.
-# Con el Python del sistema y no con node: la imagen Go no lo tendrá. urlopen
-# sigue redirecciones y lanza (salida 1) ante un 4xx/5xx o si nadie responde.
+# La sonda vive en el binario: sin node, y sin depender de cómo responda una
+# página concreta.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
-    CMD ["/usr/local/bin/python3", "-I", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:3458/', timeout=4)"]
-CMD ["node", "scripts/container-entrypoint.mjs"]
+    CMD ["pixelforge", "health"]
+# Descarga y verifica los modelos (sha256 fijados, también los ya presentes) y
+# luego escucha: lo que hacía scripts/container-entrypoint.mjs.
+CMD ["pixelforge"]

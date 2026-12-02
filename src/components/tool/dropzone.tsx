@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Lo primero que se ve: dónde dejar la imagen.
  *

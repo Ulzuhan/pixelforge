@@ -1,6 +1,9 @@
 name: CI
 
-# Exercises both the Next.js boundary and the real Python processor.
+# One Go server and one React interface. Node builds the interface and runs the HTTP
+# suites; it no longer serves anything. Every suite runs against the Go binary — the
+# same one the image carries, with the same embedded build — and the real Python
+# processor, on the host here and inside the read-only image below.
 
 on:
   push:
@@ -10,7 +13,11 @@ on:
 
 jobs:
   checks:
+    name: Interface, server and suites
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PIXELFORGE_SERVER_CMD: ./build/pixelforge
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -18,6 +25,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -35,21 +47,39 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run lint
-      - run: python -m unittest discover -s scripts/tests -v
+      - name: Types
+        run: npm run typecheck
 
-      - run: npm run build
-      - run: npm run test:turnos
-      - run: npm run test:drain
-      - run: npm test
+      - name: Lint
+        run: npm run lint
+
+      - name: Rollback pair resolver
+        run: python -m unittest discover -s scripts/tests -v
+
+      # Built first, so the Go tests see the embedded interface (the document, the
+      # hashed assets and their caching) and the binary carries it.
+      - name: Build the interface
+        run: npm run build
+
+      - run: go vet ./...
+
+      # -race because what breaks here are races: the job queue under load, a drain
+      # with requests in flight, a shutdown with Python children still running.
+      - run: go test -race ./...
+
+      - name: Build the server
+        run: CGO_ENABLED=0 go build -trimpath -o build/pixelforge ./cmd/pixelforge
+
+      - name: Drain
+        run: npm run test:drain
+
+      - name: HTTP suites against the binary
+        run: npm test
 
       # Con un proveedor de mentira que FIRMA de verdad: el aviso de cierre de
       # sesión no se puede probar de otra forma.
-      - run: npm run test:backchannel
-
-      # After the build on purpose: Next generates the route types the checker
-      # relies on (.next/types) during the build.
-      - run: npx tsc --noEmit
+      - name: Back-channel logout
+        run: npm run test:backchannel
 
   container:
     name: Real runtime (${{ matrix.runner }})
@@ -74,10 +104,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The four ONNX weights the binary downloads and verifies by sha256 at start.
+      # Keyed by the Go code that pins them, and restored from the previous key when
+      # it changes: what is already there is checked again, never trusted.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.u2net
-          key: pixelforge-container-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/container-entrypoint.mjs') }}
+          key: pixelforge-container-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('internal/**/*model*', 'internal/**/*model*/**') }}
+          restore-keys: pixelforge-container-models-${{ runner.os }}-${{ runner.arch }}-
       - name: Previous signed release for the ARM64 return rehearsal
         id: previous
         if: runner.arch == 'ARM64' && github.event_name == 'pull_request'
@@ -137,13 +171,26 @@ jobs:
           done
           curl -sf "$BASE/" >/dev/null
           docker exec pixelforge-ci /opt/venv/bin/python3 --version
-          # The drain through the neutral path the KaiCorp CD runs, never `node`:
-          # the Go image will not have it. Root-owned, not writable by the service.
+          # No Node in the runtime: the interface is embedded in the binary.
+          if docker exec pixelforge-ci sh -c 'command -v node || test -e /usr/local/bin/node'; then
+            echo "node is in the runtime image" >&2
+            exit 1
+          fi
+          # The HEALTHCHECK's own probe, the binary's subcommand.
+          docker exec pixelforge-ci pixelforge health
+          # The interface is embedded: the document names a hashed script and the
+          # binary serves it. A binary built without the Vite build still answers /.
+          script=$(curl -sf "$BASE/" | grep -o 'src="/assets/[^"]*\.js"' | head -1 | cut -d'"' -f2)
+          test -n "$script"
+          curl -sf -o /dev/null "$BASE$script"
+          # The binary and the drain path the KaiCorp CD runs: root-owned, not
+          # writable by the service.
+          test "$(docker exec pixelforge-ci stat -c '%U %a' /usr/local/bin/pixelforge)" = "root 755"
           test "$(docker exec pixelforge-ci stat -c '%U %a' /usr/local/bin/pixelforge-drain)" = "root 755"
           drain() { docker exec pixelforge-ci /usr/local/bin/pixelforge-drain "$@"; }
           refused() { local out rc=0; out=$(drain "$@") || rc=$?; test "$rc" -eq 2 && test -z "$out"; }
           lease="$(openssl rand -hex 16)"
-          # Same contract as scripts/drain-control.mjs: bad usage and a foreign
+          # Same contract as the Node CLI up to 0.8.3: bad usage and a foreign
           # lease exit 2 with nothing on stdout.
           refused
           refused begin

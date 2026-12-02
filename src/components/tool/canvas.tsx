@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * El escenario: la imagen cargada, y cuando hay resultado, el antes y el después
  * uno encima del otro con una línea que se arrastra.
@@ -221,7 +219,6 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
         >
           {input.previewable ? (
             effectiveView !== "after" && (
-              // eslint-disable-next-line @next/next/no-img-element -- es un blob: del navegador, no un fichero del servidor
               <img src={input.url} alt="Original" draggable={false} className="absolute inset-0 h-full w-full select-none object-contain" />
             )
           ) : (
@@ -237,7 +234,6 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
           )}
 
           {result && effectiveView !== "before" && (
-            // eslint-disable-next-line @next/next/no-img-element -- ídem: un blob: recién generado
             <img
               src={result.url}
               alt={result.mode === "removebg" ? "Background removed" : "Vectorized"}
