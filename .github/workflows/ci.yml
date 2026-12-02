@@ -97,8 +97,12 @@ jobs:
           docker build --pull -t pixelforge:ci \
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             ${PRIOR:+--label "io.kaicorp.pixelforge.rollback-image=$PRIOR"} .
+          # .Size depends on the runner's image store: compressed content with
+          # containerd (the X64 runner today), unpacked with the classic store
+          # (ARM64). Compare it only with the same architecture.
           size=$(docker image inspect pixelforge:ci --format '{{.Size}}')
-          echo "Runtime image ($RUNNER_ARCH): $((size / 1000000)) MB uncompressed ($size bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
+          store=$(docker info --format '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter' && echo "containerd, compressed" || echo "classic, unpacked")
+          echo "Runtime image ($RUNNER_ARCH): $((size / 1000000)) MB ($store; $size bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Scan the runtime before running it
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
