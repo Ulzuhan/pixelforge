@@ -186,6 +186,17 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(self.policy('{"deploy": "manual", "reason": "store"}', changed=["src/lib/revocaciones.ts"]),
                          "manual")
 
+    def test_the_go_store_cannot_be_automatic_either(self):
+        with self.assertRaises(baseline.Refused) as caught:
+            self.policy('{"deploy": "auto"}', changed=["internal/revocations/revocations.go"])
+        self.assertIn("internal/revocations/revocations.go", str(caught.exception))
+
+    def test_repository_policy_is_manual_for_the_move_to_go(self):
+        data = json.loads(baseline.POLICY.read_text())
+        self.assertEqual(data["deploy"], "manual")
+        with patch.object(baseline, "changed_persistence", return_value=["internal/revocations/revocations.go"]):
+            self.assertEqual(baseline.policy(self.SOURCE), "manual")
+
     def test_malformed_policy_is_refused(self):
         for text in ('{"deploy": "yes"}', '{"deploy": "manual"}', '{"deploy": "auto", "extra": 1}', '[]'):
             with self.subTest(text=text), self.assertRaises(baseline.Refused):
@@ -209,8 +220,13 @@ class PersistenceDiffTests(unittest.TestCase):
                                     subprocess.CompletedProcess([], 0, "src/lib/revocaciones.ts\n", "")])
         with patch.object(baseline.subprocess, "run", side_effect=fake):
             self.assertEqual(baseline.changed_persistence("c" * 40), ["src/lib/revocaciones.ts"])
-        self.assertEqual(calls[-1][-3:], ["HEAD", "--", "src/lib/revocaciones.ts"])
+        self.assertEqual(calls[-1][-4:], ["HEAD", "--", "src/lib/revocaciones.ts", "internal/revocations/revocations.go"])
         self.assertNotIn("fetch", [arg for call in calls for arg in call])
+
+    def test_both_revocation_stores_are_watched(self):
+        # The Node file stays listed for the return to Node; the Go one is new in 0.9.0, so the first
+        # Go release differs from the previous one by construction.
+        self.assertEqual(baseline.PERSISTENCE, ("src/lib/revocaciones.ts", "internal/revocations/revocations.go"))
 
     def test_missing_source_is_fetched_and_failures_are_closed(self):
         fake, calls = self.run_git([subprocess.CompletedProcess([], 1, b"", b""),

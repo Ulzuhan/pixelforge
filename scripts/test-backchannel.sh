@@ -12,11 +12,16 @@
 # propio `.mjs` en el puerto 9998, con su JWKS, y firma de verdad. Por eso el
 # emisor apunta ahí y no a un dominio inventado.
 #
-#   npm run test:backchannel     # hace falta un build antes (npm run build)
+#   npm run test:backchannel     # hace falta un build antes
 set -uo pipefail
 set -m
 
 cd "$(dirname "$0")/.."
+
+# El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
+# PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" para el de Node. Las
+# aserciones no cambian.
+SERVER_CMD="${PIXELFORGE_SERVER_CMD:-./build/pixelforge}"
 
 PORT="${PORT:-3998}"
 export BASE="http://127.0.0.1:$PORT"
@@ -50,7 +55,7 @@ PIXELFORGE_STATE_DIR="$WORK/estado" \
   PIXELFORGE_OIDC_ISSUER="$EMISOR/" \
   PIXELFORGE_OIDC_REDIRECT_URI="$BASE/api/auth/callback" \
   HOSTNAME=127.0.0.1 PORT="$PORT" \
-  node .next/standalone/server.js >"$LOG" 2>&1 &
+  $SERVER_CMD >"$LOG" 2>&1 &
 server_pid=$!
 
 for _ in $(seq 1 90); do

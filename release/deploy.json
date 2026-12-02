@@ -1,1 +1,1 @@
-{"deploy": "auto"}
+{"deploy": "manual", "reason": "0.9.0 cambia el servidor de Node a Go: corte supervisado"}

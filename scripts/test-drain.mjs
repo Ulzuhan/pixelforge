@@ -46,14 +46,26 @@ else
 fi
 `);
 await chmod(fake, 0o700);
-const app = spawn(process.execPath, [resolve(".next/standalone/server.js")], {
+// El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
+// PIXELFORGE_SERVER_CMD="node .next/standalone/server.js" para el de Node. Y el
+// cliente de drenaje: por defecto el subcomando del binario, que es lo que la imagen
+// instala en /usr/local/bin/pixelforge-drain; PIXELFORGE_DRAIN_CMD="node
+// scripts/drain-control.mjs" para el de Node. El contrato es el mismo: las
+// aserciones no cambian.
+const orden = (texto) => {
+  const [bin, ...args] = texto.trim().split(/\s+/);
+  return [bin === "node" ? process.execPath : resolve(bin), args];
+};
+const [servidor, servidorArgs] = orden(process.env.PIXELFORGE_SERVER_CMD || "./build/pixelforge");
+const [cliente, clienteArgs] = orden(process.env.PIXELFORGE_DRAIN_CMD || "./build/pixelforge drain");
+const app = spawn(servidor, servidorArgs, {
   env, stdio: ["ignore", "ignore", "pipe"],
 });
 let stderr = "";
 app.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-3000); });
 const exited = eventOnce(app, "exit");
-const call = async (action, id = lease) => JSON.parse((await exec(process.execPath, [
-  "scripts/drain-control.mjs", action, id
+const call = async (action, id = lease) => JSON.parse((await exec(cliente, [
+  ...clienteArgs, action, id
 ], { env, timeout: 2500 })).stdout);
 const request = (path) => {
   const form = new FormData();
