@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * El resultado: descargar, copiar, abrir, y lo que se sabe de él.
  *

@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Las piezas pequeñas de la interfaz: botón, control segmentado, interruptor,
  * deslizador, tarjeta de opción y desplegable.

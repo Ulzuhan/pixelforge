@@ -15,7 +15,7 @@ Environment=HOSTNAME=127.0.0.1
 Environment=PIXELFORGE_TMP_DIR=/var/lib/pixelforge/tmp
 Environment=PIXELFORGE_PYTHON=/opt/pixelforge-venv/bin/python3
 Environment=U2NET_HOME=/var/lib/pixelforge/models
-ExecStart=/usr/bin/node /opt/pixelforge/server.js
+ExecStart=/usr/local/bin/pixelforge
 Restart=on-failure
 RestartSec=5
 UMask=0077

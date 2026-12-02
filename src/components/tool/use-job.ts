@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Un trabajo: subir la imagen, esperar al servidor, y quedarse con el resultado.
  *

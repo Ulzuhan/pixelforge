@@ -27,8 +27,11 @@ CONFIG = ROOT / "release/rollback.json"
 POLICY = ROOT / "release/deploy.json"
 MAJOR = "0"
 WORKFLOW = ".github/workflows/docker.yml"
-# The only persistent state: revoked sessions in /state/revocaciones.json.
-PERSISTENCE = ("src/lib/revocaciones.ts",)
+# The only persistent state: revoked sessions in /state/revocaciones.json, written by the Node
+# server (src/lib/revocaciones.ts) and, from 0.9.0, by the Go one (internal/revocations). Both stay
+# listed: a change to either since the previous release (the Go file is new in the first Go release)
+# makes the release manual by construction.
+PERSISTENCE = ("src/lib/revocaciones.ts", "internal/revocations/revocations.go")
 
 
 class Refused(RuntimeError):

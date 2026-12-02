@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * La herramienta, para quien ya ha entrado.
  *
@@ -11,7 +9,7 @@
  * portapapeles o elegir con el teclado.
  *
  * Sobre los `<img>`: sus imágenes no existen en el servidor, son `blob:` del
- * navegador, así que `next/image` no tiene nada que optimizar.
+ * navegador; no hay nada que optimizar ni que pedir al servidor.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Kbd, Segmented } from "../ui";
@@ -313,11 +311,7 @@ export function Tool() {
                       <p className="mt-1 text-sm leading-relaxed text-ink-2">{error.message}</p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         {error.signIn ? (
-                          <>
-                            {/* Route handler OIDC redirect: keep native <a> navigation */}
-                            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-                            <a href="/api/auth/login" className="btn btn-primary btn-sm">Sign in</a>
-                          </>
+                          <a href="/api/auth/login" className="btn btn-primary btn-sm">Sign in</a>
                         ) : (
                           <Button size="sm" variant="primary" disabled={retryIn > 0 || !input} onClick={runJob}>
                             {retryIn > 0 ? `Retry in ${retryIn} s` : "Retry"}
