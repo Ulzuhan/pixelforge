@@ -144,24 +144,11 @@ proceso de punta a punta con un Python falso en `PIXELFORGE_PYTHON`.
 | Cuerpo sin leer de una subida rechazada | Node lo consumía entero | se descarta hasta 51 MiB después de responder; más, se cierra la conexión | acotar lo que un anónimo hace leer |
 | Charset RFC 5987 desconocido en `filename*` | `TextDecoder` | la parte se ignora | solo UTF-8, latin1 y UTF-16LE |
 | Compresión | Next comprimía con gzip si el cliente lo pedía | sin comprimir | lo hace el túnel; los PNG no ganan nada |
+| Portada sin JavaScript | la pintaba Next en el servidor | solo el marco; la dibuja React | el bundle lee la página y sus datos de `data-*`; el enlace de alta sigue en el HTML |
 | Parada | proceso Node | `PIXELFORGE_SHUTDOWN_MS` (8 s): la mitad para terminar solas, luego se cancelan (Python muerto, temporales borrados) | dentro de los 10 s del contenedor |
 
-## Lo que hay que cablear al integrar con la web
+## Integración con la web
 
-- `cmd/pixelforge/main.go`, `renderer()`: devolver el `page.Renderer` de
-  `internal/web` y borrar `cmd/pixelforge/builtin.go`. Si `Assets()` responde 404,
-  el servidor dibuja su `not-found`; las cabeceras de caché de `Assets()` ganan a
-  las del middleware.
-- Imagen: el binario en `/usr/local/bin/pixelforge`; `WORKDIR /app` con
-  `python/process.py` en `/app/python/` (la ruta es relativa al directorio de
-  trabajo, como en Node); `CMD ["pixelforge", "container"]`; sonda
-  `["pixelforge", "health"]`; `/usr/local/bin/pixelforge-drain` de root y 0755
-  como fichero normal (la CI comprueba `root 755` con `stat`, que en un enlace
-  simbólico daría 777): `scripts/pixelforge-drain` con
-  `exec /usr/local/bin/pixelforge drain "$@"`, o un enlace duro al binario.
-- CI: compilar `build/pixelforge` antes de `npm test`, `test:drain` y
-  `test:backchannel`, que ahora lo usan por defecto; `go vet` y `go test -race`.
-- Entorno de la imagen, el de hoy: `NODE_ENV=production` (cookies `Secure`),
-  `HOSTNAME=0.0.0.0`, `PORT=3458`, `PIXELFORGE_PYTHON=/opt/venv/bin/python3`,
-  `PIXELFORGE_TMP_DIR=/work`, `U2NET_HOME=/models`,
-  `NUMBA_CACHE_DIR=/work/numba-cache`, `PIXELFORGE_DRAIN_DIR=/tmp/pixelforge-drain`.
+Hecha en `feat/react-go`: `renderer()` devuelve `web.New()`, la imagen arranca con
+`CMD ["pixelforge", "container"]` y `/usr/local/bin/pixelforge-drain` es un
+envoltorio `sh` de `pixelforge drain`.
