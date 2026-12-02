@@ -97,6 +97,8 @@ jobs:
           docker build --pull -t pixelforge:ci \
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             ${PRIOR:+--label "io.kaicorp.pixelforge.rollback-image=$PRIOR"} .
+          size=$(docker image inspect pixelforge:ci --format '{{.Size}}')
+          echo "Runtime image ($RUNNER_ARCH): $((size / 1000000)) MB uncompressed ($size bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Scan the runtime before running it
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -130,12 +132,25 @@ jobs:
             sleep 1
           done
           curl -sf "$BASE/" >/dev/null
-          docker exec pixelforge-ci node --version
           docker exec pixelforge-ci /opt/venv/bin/python3 --version
+          # The drain through the neutral path the KaiCorp CD runs, never `node`:
+          # the Go image will not have it. Root-owned, not writable by the service.
+          test "$(docker exec pixelforge-ci stat -c '%U %a' /usr/local/bin/pixelforge-drain)" = "root 755"
+          drain() { docker exec pixelforge-ci /usr/local/bin/pixelforge-drain "$@"; }
+          refused() { local out rc=0; out=$(drain "$@") || rc=$?; test "$rc" -eq 2 && test -z "$out"; }
           lease="$(openssl rand -hex 16)"
-          docker exec pixelforge-ci node scripts/drain-control.mjs begin "$lease" |
+          # Same contract as scripts/drain-control.mjs: bad usage and a foreign
+          # lease exit 2 with nothing on stdout.
+          refused
+          refused begin
+          refused bogus "$lease"
+          refused begin "${lease%?}G"
+          drain begin "$lease" |
             jq -e '.ok and .cerrado and .listo and .admitidas == 0 and .activos == 0 and .esperando == 0' >/dev/null
-          docker exec pixelforge-ci node scripts/drain-control.mjs resume "$lease" |
+          refused begin "$(openssl rand -hex 16)"
+          refused status "$(openssl rand -hex 16)"
+          drain status "$lease" | jq -e '.ok and .cerrado and .listo' >/dev/null
+          drain resume "$lease" |
             jq -e '.ok and (.cerrado | not)' >/dev/null
           node scripts/test-auth.mjs
           node scripts/test-process.mjs

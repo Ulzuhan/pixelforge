@@ -49,9 +49,15 @@ COPY --from=build --chown=pixelforge:pixelforge /app/public ./public
 COPY --from=build --chown=pixelforge:pixelforge /app/python ./python
 COPY --from=build --chown=pixelforge:pixelforge /app/scripts/container-entrypoint.mjs ./scripts/container-entrypoint.mjs
 COPY --chown=pixelforge:pixelforge scripts/drain-control.mjs ./scripts/drain-control.mjs
+# Ruta neutra del drenaje, de root y sin escritura para el servicio: el CD la
+# ejecuta dentro del contenedor y la imagen Go tendrá la misma, sin Node.
+COPY --chmod=0755 scripts/pixelforge-drain /usr/local/bin/pixelforge-drain
 USER pixelforge
 EXPOSE 3458
 # start-period largo a conciencia: un primer arranque con el volumen de modelos
 # vacío descarga ~400 MB verificados antes de escuchar.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:3458/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+# Con el Python del sistema y no con node: la imagen Go no lo tendrá. urlopen
+# sigue redirecciones y lanza (salida 1) ante un 4xx/5xx o si nadie responde.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
+    CMD ["/usr/local/bin/python3", "-I", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:3458/', timeout=4)"]
 CMD ["node", "scripts/container-entrypoint.mjs"]

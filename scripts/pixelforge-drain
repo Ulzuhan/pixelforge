@@ -1,0 +1,11 @@
+#!/bin/sh
+# Ruta neutra del drenaje privado: /usr/local/bin/pixelforge-drain.
+#
+# El CD de KaiCorp drena el contenedor activo ejecutando este argv dentro de él
+# (`pixelforge-drain begin|status|resume <32 hex>`). En la imagen Node es este
+# envoltorio; en la Go será un subcomando del binario en la misma ruta, porque
+# allí no hay `node`. El contrato es el de scripts/drain-control.mjs sin
+# cambios: JSON por stdout, 0 si el socket respondió ok y 2 en cualquier otro
+# caso. `exec` reemplaza al shell, así que la salida, el código y las señales
+# son los de Node, sin capas en medio.
+exec /usr/local/bin/node /app/scripts/drain-control.mjs "$@"
