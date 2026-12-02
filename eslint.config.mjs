@@ -7,14 +7,12 @@ import globals from "globals";
  * Lint for what Node still does here: the browser app, the build config and the HTTP
  * suites. The server is Go (`go vet` in CI).
  *
- * `src/lib` is the TypeScript of the retired Next server: not built or served any more,
- * kept only until the legacy is removed in its own change (`scripts/test-turnos.mjs`
- * and `scripts/rollback-baseline.py` still name files in it). It is ignored rather
- * than half-linted.
+ * `.next/` is only what the retired Next server may have left in an old checkout
+ * (ignored by git for the same reason): never source.
  */
 export default tseslint.config(
   {
-    ignores: ["node_modules/**", "internal/web/dist/**", "build/**", ".next/**", "src/lib/**"],
+    ignores: ["node_modules/**", "internal/web/dist/**", "build/**", ".next/**"],
   },
   {
     files: ["src/**/*.{ts,tsx}", "vite.config.mts"],

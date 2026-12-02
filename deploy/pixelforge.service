@@ -1,3 +1,7 @@
+# PixelForge sin contenedor: el binario Go (/usr/local/bin/pixelforge, con la
+# interfaz embebida) sirve y lanza python/process.py desde WorkingDirectory con el
+# Python de PIXELFORGE_PYTHON. Ningún Node. `pixelforge` solo sirve: los modelos
+# se descargan y verifican antes con `pixelforge models` (DEPLOYMENT.md, systemd).
 [Unit]
 Description=PixelForge image processor
 After=network-online.target
@@ -9,6 +13,8 @@ User=pixelforge
 Group=pixelforge
 WorkingDirectory=/opt/pixelforge
 EnvironmentFile=/etc/pixelforge.env
+# El nombre viene de Node, pero lo lee el binario Go: production marca Secure la
+# cookie de sesión.
 Environment=NODE_ENV=production
 Environment=PORT=3458
 Environment=HOSTNAME=127.0.0.1

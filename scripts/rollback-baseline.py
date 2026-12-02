@@ -27,11 +27,13 @@ CONFIG = ROOT / "release/rollback.json"
 POLICY = ROOT / "release/deploy.json"
 MAJOR = "0"
 WORKFLOW = ".github/workflows/docker.yml"
-# The only persistent state: revoked sessions in /state/revocaciones.json, written by the Node
-# server (src/lib/revocaciones.ts) and, from 0.9.0, by the Go one (internal/revocations). Both stay
-# listed: a change to either since the previous release (the Go file is new in the first Go release)
-# makes the release manual by construction.
-PERSISTENCE = ("src/lib/revocaciones.ts", "internal/revocations/revocations.go")
+# The only persistent state: revoked sessions in /state/revocaciones.json, written since 0.9.0 by
+# the Go server (internal/revocations/revocations.go) in the format the Node one wrote. Any change to
+# that file since the previous release, comments included, makes the release manual. A previous
+# release without it (Node, up to 0.8.3) differs by construction, so a return to Node is never
+# automatic either. The Node writer (src/lib/revocaciones.ts) left the tree in 0.9.1: listing it
+# would make every release after 0.9.0 differ from 0.9.0 and turn them all manual.
+PERSISTENCE = ("internal/revocations/revocations.go",)
 
 
 class Refused(RuntimeError):

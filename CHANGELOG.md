@@ -2,6 +2,39 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.1 — 2026-12-02
+
+Removes the Node server code that 0.9.0 stopped building. Nothing changes for
+users or data: same binary behaviour, same interface bundle (byte for byte),
+same `revocaciones.json` code.
+
+- Removed `src/lib`, the TypeScript of the Next.js server (sessions, OIDC,
+  back-channel logout, revocations, queue, multipart, image checks, request
+  security, rate limit, drain), excluded from typecheck and lint since 0.9.0,
+  and `scripts/test-turnos.mjs`, whose six queue scenarios are Go tests in
+  `internal/queue`. The Go packages still name the TypeScript they port; it
+  can be read at `v0.8.3`, the last release served by Node.
+- `scripts/rollback-baseline.py` watches only
+  `internal/revocations/revocations.go` for changes to the revocation store.
+  With the removed Node writer still listed, every release after 0.9.0 would
+  have differed from 0.9.0 and gone manual. A previous release without the Go
+  file (any Node release) still differs by construction, so a return to Node
+  is never automatic.
+- `release/deploy.json` is back to `auto`: the revocation store code is the
+  one 0.9.0 shipped.
+- The README describes the Go server, the Vite interface and the Python
+  engines, how to build and run them, and the Go tests and HTTP suites.
+  `DEPLOYMENT.md` and `deploy/pixelforge.service` say that the unit runs the
+  Go binary, why it keeps `NODE_ENV=production` (the Secure cookie), and that
+  the models are fetched with `pixelforge models` first. `.env.example` no
+  longer points at `.env.local`, which only Next read. `docs/GO-PORT.md` and
+  the suite runners drop the Node files that no longer exist.
+- No dependency changes: `next`, `eslint-config-next` and `busboy` already
+  left in 0.9.0.
+
+No storage-format, API, session or runtime-configuration change.
+`release/deploy.json` is `auto`.
+
 ## 0.9.0 — 2026-12-02
 
 The server moves from Next.js to Go; the interface stays React and Python keeps

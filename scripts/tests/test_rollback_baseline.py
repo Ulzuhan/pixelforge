@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -180,22 +181,20 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(self.policy('{"deploy": "manual", "reason": "new revocation format"}'), "manual")
 
     def test_changed_revocation_store_cannot_be_automatic(self):
+        store = "internal/revocations/revocations.go"
         with self.assertRaises(baseline.Refused) as caught:
-            self.policy('{"deploy": "auto"}', changed=["src/lib/revocaciones.ts"])
-        self.assertIn("src/lib/revocaciones.ts", str(caught.exception))
-        self.assertEqual(self.policy('{"deploy": "manual", "reason": "store"}', changed=["src/lib/revocaciones.ts"]),
-                         "manual")
+            self.policy('{"deploy": "auto"}', changed=[store])
+        self.assertIn(store, str(caught.exception))
+        self.assertEqual(self.policy('{"deploy": "manual", "reason": "store"}', changed=[store]), "manual")
 
-    def test_the_go_store_cannot_be_automatic_either(self):
-        with self.assertRaises(baseline.Refused) as caught:
-            self.policy('{"deploy": "auto"}', changed=["internal/revocations/revocations.go"])
-        self.assertIn("internal/revocations/revocations.go", str(caught.exception))
-
-    def test_repository_policy_is_manual_for_the_move_to_go(self):
-        data = json.loads(baseline.POLICY.read_text())
-        self.assertEqual(data["deploy"], "manual")
-        with patch.object(baseline, "changed_persistence", return_value=["internal/revocations/revocations.go"]):
-            self.assertEqual(baseline.policy(self.SOURCE), "manual")
+    def test_repository_policy_is_auto_while_the_store_is_unchanged(self):
+        # 0.9.1 removes the Node server and leaves the Go store as 0.9.0 shipped it.
+        self.assertEqual(json.loads(baseline.POLICY.read_text()), {"deploy": "auto"})
+        with patch.object(baseline, "changed_persistence", return_value=[]):
+            self.assertEqual(baseline.policy(self.SOURCE), "auto")
+        with patch.object(baseline, "changed_persistence", return_value=["internal/revocations/revocations.go"]), \
+                self.assertRaises(baseline.Refused):
+            baseline.policy(self.SOURCE)
 
     def test_malformed_policy_is_refused(self):
         for text in ('{"deploy": "yes"}', '{"deploy": "manual"}', '{"deploy": "auto", "extra": 1}', '[]'):
@@ -217,16 +216,53 @@ class PersistenceDiffTests(unittest.TestCase):
 
     def test_present_source_is_compared_only_on_persistence_paths(self):
         fake, calls = self.run_git([subprocess.CompletedProcess([], 0, b"", b""),
-                                    subprocess.CompletedProcess([], 0, "src/lib/revocaciones.ts\n", "")])
+                                    subprocess.CompletedProcess([], 0, "internal/revocations/revocations.go\n", "")])
         with patch.object(baseline.subprocess, "run", side_effect=fake):
-            self.assertEqual(baseline.changed_persistence("c" * 40), ["src/lib/revocaciones.ts"])
-        self.assertEqual(calls[-1][-4:], ["HEAD", "--", "src/lib/revocaciones.ts", "internal/revocations/revocations.go"])
+            self.assertEqual(baseline.changed_persistence("c" * 40), ["internal/revocations/revocations.go"])
+        self.assertEqual(calls[-1][-3:], ["HEAD", "--", "internal/revocations/revocations.go"])
         self.assertNotIn("fetch", [arg for call in calls for arg in call])
 
-    def test_both_revocation_stores_are_watched(self):
-        # The Node file stays listed for the return to Node; the Go one is new in 0.9.0, so the first
-        # Go release differs from the previous one by construction.
-        self.assertEqual(baseline.PERSISTENCE, ("src/lib/revocaciones.ts", "internal/revocations/revocations.go"))
+    def test_only_the_go_store_is_watched(self):
+        # The Node writer (src/lib/revocaciones.ts) left the tree in 0.9.1. Still listed, its removal
+        # would make every release after 0.9.0 differ from 0.9.0 and turn them all manual.
+        self.assertEqual(baseline.PERSISTENCE, ("internal/revocations/revocations.go",))
+        self.assertTrue((baseline.ROOT / baseline.PERSISTENCE[0]).is_file())
+
+    def test_against_real_history(self):
+        """With git itself: Node release -> 0.9.0 (Go store added) -> 0.9.1 (Node writer removed)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                       GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+            def git(*args):
+                return subprocess.run(["git", "-C", tmp, *args], env=env, check=True, capture_output=True,
+                                      text=True).stdout.strip()
+
+            def commit(message):
+                git("add", "-A")
+                git("commit", "-q", "--allow-empty", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            node = root / "src/lib/revocaciones.ts"
+            node.parent.mkdir(parents=True)
+            node.write_text("// node writer\n")
+            node_release = commit("0.8.3")
+            go = root / "internal/revocations/revocations.go"
+            go.parent.mkdir(parents=True)
+            go.write_text("package revocations\n")
+            go_release = commit("0.9.0")
+            node.unlink()
+            commit("0.9.1")
+            with patch.object(baseline, "ROOT", root):
+                # The removal of the Node writer alone keeps the release automatic...
+                self.assertEqual(baseline.changed_persistence(go_release), [])
+                # ...while a Node release as the previous one never is.
+                self.assertEqual(baseline.changed_persistence(node_release), ["internal/revocations/revocations.go"])
+                go.write_text("package revocations // a comment counts too\n")
+                commit("0.9.2")
+                self.assertEqual(baseline.changed_persistence(go_release), ["internal/revocations/revocations.go"])
 
     def test_missing_source_is_fetched_and_failures_are_closed(self):
         fake, calls = self.run_git([subprocess.CompletedProcess([], 1, b"", b""),
