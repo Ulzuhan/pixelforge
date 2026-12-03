@@ -2,6 +2,34 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.2 — 2026-12-03
+
+Weekly automatic patch releases, and the Renovate and CI settings merged since
+0.9.1. Nothing changes for users or data: the server, the interface and the
+Python engines are the same code as in 0.9.1.
+
+- `.github/workflows/release-auto.yml` and `scripts/release-auto.py`: every
+  Monday at 14:17 UTC, if everything merged since the last tag is a Renovate
+  update that Renovate merged itself after the required CI, and CI on `main` is
+  green, the `kaicorp-release` GitHub App opens a "Preparar vX.Y.Z" pull request
+  that bumps only the patch and adds its changelog entry, with auto-merge. When
+  CI on `main` passes on that commit, the App pushes the tag and `docker.yml`
+  publishes it like any release. Any other commit since the last tag, a Renovate
+  pull request merged by hand included, means no automatic release. A manual run
+  is a dry run by default. `DEPLOYMENT.md` describes it.
+- Renovate (#24, #25, #27): npm pinned to the CI's npm, TypeScript below 7,
+  runners kept on Ubuntu 24.04, one group per package manager, overrides bumped
+  in `package.json`, and minor, patch and digest updates merged automatically
+  once CI passes, three days after their release. Majors, most 0.x updates and
+  new language versions wait for approval in the Dependency Dashboard or for a
+  person. `actions/create-github-app-token`, which receives the App's private
+  key, is never merged automatically.
+- CI (#26): the amd64 "Real runtime" job runs on `ubuntu-24.04` instead of
+  `ubuntu-latest`, so its required check keeps its name.
+
+No storage-format, API, session or runtime-configuration change.
+`release/deploy.json` is `auto`.
+
 ## 0.9.1 — 2026-12-02
 
 Removes the Node server code that 0.9.0 stopped building. Nothing changes for
