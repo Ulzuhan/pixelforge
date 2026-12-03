@@ -1,4 +1,5 @@
 """Synthetic history and GitHub answers for the weekly automatic release; no credentials or network."""
+import fnmatch
 import importlib.util
 import json
 from pathlib import Path
@@ -121,6 +122,11 @@ class Scenario(unittest.TestCase):
         self.api.merged(commit, number, "renovate[bot]", "renovate[bot]", f"Update dependency x{number} to v1.0.{number}")
         return commit
 
+    def human(self, number, files, author="Ulzuhan", title="Ajuste a mano"):
+        commit = self.git.commit(list(files))
+        self.api.merged(commit, number, author, "Ulzuhan", title)
+        return commit
+
     def decide(self, **kwargs):
         self.api.ci.setdefault(self.git.head(), ["success"])
         return release.decide(self.git, self.api, sleep=lambda s: None, **kwargs)
@@ -154,16 +160,61 @@ class DecideTests(Scenario):
         self.assertIn("#30 (de Ulzuhan, mergeado por Ulzuhan)", decision["skip"][0])
         self.assertIn(loose[:7] + " (sin PR)", decision["skip"][0])
 
+    def test_human_pull_requests_that_only_touch_files_outside_the_image_do_not_block(self):
+        self.human(29, ["renovate.json"], title="Renovate: mantenimiento semanal del lockfile de npm")
+        self.renovate(30)
+        self.human(31, ["scripts/release-auto.py", "scripts/tests/test_release_auto.py", "DEPLOYMENT.md",
+                        ".github/workflows/release-auto.yml"])
+        self.human(32, ["renovate.json"], author="renovate[bot]", title="Migrate config renovate.json")
+        decision = self.decide()
+        self.assertEqual((decision["result"], decision["skip"], decision["red"]), ("release", [], []))
+        self.assertEqual(decision["version"], "0.9.2")
+        self.assertEqual([p["number"] for p in decision["pulls"]], [30])
+        self.assertEqual(decision["outside"], [
+            "#29 Renovate: mantenimiento semanal del lockfile de npm (de Ulzuhan, mergeado por Ulzuhan)",
+            "#31 Ajuste a mano (de Ulzuhan, mergeado por Ulzuhan)",
+            "#32 Migrate config renovate.json (de renovate[bot], mergeado por Ulzuhan)"])
+        text = release.summary(decision, dry_run=True)
+        self.assertIn("no frenan la release", text)
+        self.assertIn("- #29 Renovate: mantenimiento semanal", text)
+
+    def test_a_human_change_beyond_those_files_still_blocks(self):
+        cases = {
+            "image too": ["renovate.json", "src/app.tsx"],
+            "another workflow": [".github/workflows/ci.yml"],
+            "another script": ["scripts/release-auto.py", "scripts/rollback-baseline.py"],
+            "other docs": ["README.md"],
+            "empty": [],
+        }
+        for name, files in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                self.renovate(28)
+                self.human(29, files)
+                decision = self.decide()
+                self.assertEqual(decision["result"], "skip")
+                self.assertEqual(decision["outside"], [])
+                self.assertIn("#29 (de Ulzuhan, mergeado por Ulzuhan)", decision["skip"][0])
+
+    def test_a_commit_without_pull_request_blocks_even_outside_the_image(self):
+        self.renovate(28)
+        loose = self.git.commit(["renovate.json"])
+        decision = self.decide()
+        self.assertEqual(decision["result"], "skip")
+        self.assertIn(loose[:7] + " (sin PR)", decision["skip"][0])
+
     def test_nothing_new_is_a_quiet_skip(self):
         decision = self.decide()
         self.assertEqual((decision["result"], decision["skip"]), ("skip", ["no ha entrado nada desde v0.9.1"]))
 
-    def test_only_workflows_and_renovate_settings_do_not_release(self):
+    def test_only_workflows_renovate_settings_and_the_release_itself_do_not_release(self):
         self.renovate(28, [".github/workflows/docker.yml"])
         self.renovate(29, ["renovate.json"])
+        self.human(30, ["scripts/release-auto.py", "DEPLOYMENT.md"])
         decision = self.decide()
         self.assertEqual(decision["result"], "skip")
-        self.assertIn("solo cambian .github/ y renovate.json", decision["skip"][0])
+        self.assertEqual(decision["skip"],
+                         ["solo cambian .github/, renovate.json o la release automática: la imagen sería la misma"])
 
     def test_a_prepared_version_without_its_tag_is_red_and_still_lists_human_commits(self):
         commit = self.git.commit(["package.json", "CHANGELOG.md"], package_json=PKG % "0.9.2")
@@ -262,6 +313,11 @@ class CheckTagTests(Scenario):
                 self.renovate(28)
                 release.check_tag(self.git, self.api, self.release_commit(**kwargs))
 
+    def test_a_human_pull_request_outside_the_image_does_not_stop_the_tag(self):
+        self.human(30, ["renovate.json"])
+        self.renovate(28)
+        self.assertEqual(release.check_tag(self.git, self.api, self.release_commit()), "0.9.2")
+
     def test_a_human_commit_that_slipped_in_before_the_merge_stops_the_tag(self):
         commit = self.git.commit(["src/app.tsx"])
         self.api.merged(commit, 30, "Ulzuhan", "Ulzuhan")
@@ -343,6 +399,36 @@ class OpenPullRequestTests(unittest.TestCase):
         self.assertEqual((merge["mergeMethod"], merge["expectedHeadOid"], merge["commitHeadline"]),
                          ("SQUASH", "c" * 40, "Preparar v0.9.2 (#32)"))
         self.assertIn("#28 Update dependency x to v1.2.3", calls[2][2]["body"])
+        self.assertNotIn("no llegan a la imagen (`renovate.json`", calls[2][2]["body"])
+
+    def test_the_body_lists_pull_requests_outside_the_image(self):
+        decision = {"version": "0.9.3", "head": "a" * 40, "last_tag": "v0.9.2",
+                    "pulls": [{"number": 30, "title": "Update dependency x to v1.2.3"}],
+                    "outside": ["#29 Renovate: mantenimiento semanal (de Ulzuhan, mergeado por Ulzuhan)"]}
+        body = release.pr_body(decision)
+        self.assertIn("- #30 Update dependency x to v1.2.3\n\nTambién han entrado PRs", body)
+        self.assertIn("así que no cambian lo que se despliega:\n\n- #29 Renovate: mantenimiento semanal", body)
+        self.assertIn("(de Ulzuhan, mergeado por Ulzuhan)\n\nComprobado al abrirlo", body)
+
+
+class OutsideImageTests(unittest.TestCase):
+    def test_the_dockerfile_copies_none_of_them(self):
+        """OUTSIDE_IMAGE only holds while no COPY or ADD from the build context can pick these files up."""
+        sources = []
+        for line in (ROOT / "Dockerfile").read_text().splitlines():
+            words = line.split()
+            if words[:1] in (["COPY"], ["ADD"]) and not any(w.startswith("--from=") for w in words):
+                sources += [w for w in words[1:-1] if not w.startswith("--")]
+        self.assertIn("scripts/pixelforge-drain", sources)
+        for path in release.OUTSIDE_IMAGE:
+            for source in sources:
+                with self.subTest(path=path, source=source):
+                    directory = source.rstrip("/")
+                    self.assertFalse(fnmatch.fnmatch(path, source) or directory in (".", "")
+                                     or fnmatch.fnmatch(path, directory + "/*"))
+
+    def test_dockerignore_drops_github(self):
+        self.assertIn(".github", (ROOT / ".dockerignore").read_text().splitlines())
 
 
 if __name__ == "__main__":

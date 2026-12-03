@@ -2,12 +2,13 @@
 """Weekly automatic patch release of what Renovate merged by itself (kaicorplabs-infra historia/47, AU-4).
 
 `decide` says whether there is a release. Only if every commit since the last tag comes from a
-pull request that renovate[bot] opened and merged itself (auto-merge after the required CI), one
-of them touches something besides .github/ and renovate.json (otherwise the image would be the
-same), none touches release/ or the revocation store (PERSISTENCE in rollback-baseline.py),
-release/deploy.json says auto, CI is green on the head of main, and no other release pull request
-is open. A Renovate pull request merged by hand counts as human: whoever merged it decides the
-release. The version is always the next patch.
+pull request that renovate[bot] opened and merged itself (auto-merge after the required CI) or
+from a pull request that only touches OUTSIDE_IMAGE (renovate.json and the automatic release
+itself), one of them touches something besides .github/ and OUTSIDE_IMAGE (otherwise the image
+would be the same), none touches release/ or the revocation store (PERSISTENCE in
+rollback-baseline.py), release/deploy.json says auto, CI is green on the head of main, and no
+other release pull request is open. Any other pull request, also a Renovate one merged by hand,
+counts as human: whoever merged it decides the release. The version is always the next patch.
 
 Three outcomes: "release"; "skip", which is normal (the job stays green and says why); and "red",
 which needs a person (the job fails, so GitHub notifies).
@@ -43,6 +44,12 @@ LABEL = "release-automatica"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 BRANCH = "main"
 RELEASE_FILES = ("package.json", "package-lock.json", "CHANGELOG.md")
+# Files that never reach the image: Renovate's settings and the automatic release itself (its
+# workflow, this script, its tests and DEPLOYMENT.md, which describes it). The Dockerfile copies
+# none of them (a test checks it) and .dockerignore drops .github/. A human pull request that only
+# touches these does not stop the automatic release, because it does not change what is deployed.
+OUTSIDE_IMAGE = ("renovate.json", "DEPLOYMENT.md", ".github/workflows/release-auto.yml",
+                 "scripts/release-auto.py", "scripts/tests/test_release_auto.py")
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 HEADLINE = re.compile(r"Preparar v(\d+\.\d+\.\d+)(?: \(#\d+\))?")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -150,26 +157,34 @@ def title(pull):
     return " ".join(str(pull.get("title", "")).split())[:200]
 
 
-def classify(api, commits):
-    """Split commits into Renovate automerges (their pull requests) and everything else (described)."""
-    renovate, others = [], []
+def classify(git, api, commits):
+    """Split commits into Renovate automerges (their pull requests), other pull requests that only
+    touch OUTSIDE_IMAGE, and everything else (both described). A commit without a pull request
+    always falls in the last group, whatever it touches."""
+    renovate, outside, others = [], [], []
     for commit in commits:
         pull = merged_pull(api, commit)
         if pull is None:
             others.append(commit[:7] + " (sin PR)")
-        elif login(pull.get("user")) == RENOVATE and login(pull.get("merged_by")) == RENOVATE:
+            continue
+        if login(pull.get("user")) == RENOVATE and login(pull.get("merged_by")) == RENOVATE:
             renovate.append({"number": pull["number"], "title": title(pull)})
+            continue
+        who = f"(de {login(pull.get('user'))}, mergeado por {login(pull.get('merged_by'))})"
+        files = git.changed(commit + "^", commit)
+        if files and all(f in OUTSIDE_IMAGE for f in files):
+            outside.append(f"#{pull['number']} {title(pull)} {who}")
         else:
-            others.append(f"#{pull['number']} (de {login(pull.get('user'))}, mergeado por {login(pull.get('merged_by'))})")
-    return renovate, others
+            others.append(f"#{pull['number']} {who}")
+    return renovate, outside, others
 
 
 def guarded(files):
     return [f for f in files if f in PERSISTENCE or f.startswith("release/")]
 
 
-def config_only(path):
-    return path.startswith(".github/") or path == "renovate.json"
+def same_image(path):
+    return path.startswith(".github/") or path in OUTSIDE_IMAGE
 
 
 def ci_state(api, commit):
@@ -188,7 +203,7 @@ def ci_state(api, commit):
 def decide(git, api, *, wait_s=CI_WAIT_S, poll_s=CI_POLL_S, sleep=time.sleep, clock=time.monotonic):
     head = git.head()
     red, skip = [], []
-    decision = {"head": head, "red": red, "skip": skip, "pulls": []}
+    decision = {"head": head, "red": red, "skip": skip, "pulls": [], "outside": []}
 
     tag, tag_commit = last_tag(git, head)
     if tag is None:
@@ -204,14 +219,14 @@ def decide(git, api, *, wait_s=CI_WAIT_S, poll_s=CI_POLL_S, sleep=time.sleep, cl
     if not commits:
         skip.append(f"no ha entrado nada desde {tag}")
         return finish(decision)
-    renovate, others = classify(api, commits)
-    decision["pulls"] = renovate
+    renovate, outside, others = classify(git, api, commits)
+    decision["pulls"], decision["outside"] = renovate, outside
     if others:
         skip.append(f"desde {tag} hay commits que no son automerges de Renovate: " + ", ".join(others))
 
     files = git.changed(tag_commit, head)
-    if all(config_only(f) for f in files):
-        skip.append("solo cambian .github/ y renovate.json: la imagen sería la misma")
+    if all(same_image(f) for f in files):
+        skip.append("solo cambian .github/, renovate.json o la release automática: la imagen sería la misma")
     touched = guarded(files)
     if touched:
         red.append("cambian ficheros que exigen una release a mano: " + ", ".join(touched))
@@ -270,7 +285,7 @@ def check_tag(git, api, commit):
         raise Refused(f"v{wanted} is not the patch after the last tag ({tag})")
     if [f for f in git.changed(commit + "^", commit) if f not in RELEASE_FILES]:
         raise Refused("the release commit changes more than the version and the CHANGELOG")
-    _, others = classify(api, git.commits(tag_commit, commit + "^"))
+    _, _, others = classify(git, api, git.commits(tag_commit, commit + "^"))
     if others:
         raise Refused(f"since {tag} there are commits that are not Renovate automerges: " + ", ".join(others))
     touched = guarded(git.changed(tag_commit, commit))
@@ -328,6 +343,15 @@ def pull_list(decision):
     return "\n".join(f"- #{p['number']} {p['title']}" for p in decision["pulls"])
 
 
+def outside_note(decision):
+    outside = decision.get("outside") or []
+    if not outside:
+        return ""
+    return ("\nTambién han entrado PRs que solo tocan ficheros que no llegan a la imagen (`renovate.json`"
+            " y la propia release automática), así que no cambian lo que se despliega:\n\n"
+            + "\n".join("- " + d for d in outside) + "\n")
+
+
 def commit_body(decision):
     return f"Actualizaciones que Renovate mergeó solo desde {decision['last_tag']}:\n\n" + pull_list(decision)
 
@@ -336,13 +360,14 @@ def pr_body(decision):
     wanted, tag = decision["version"], decision["last_tag"]
     return f"""Release automática semanal (AU-4, `kaicorplabs-infra/historia/47`).
 
-Desde {tag} solo han entrado actualizaciones que Renovate mergeó solo, tras el CI obligatorio:
+Desde {tag} han entrado estas actualizaciones que Renovate mergeó solo, tras el CI obligatorio:
 
 {pull_list(decision)}
-
+{outside_note(decision)}
 Comprobado al abrirlo, sobre `{decision['head'][:7]}`:
 
-- cada commit desde {tag} viene de un PR de `renovate[bot]` mergeado por `renovate[bot]`;
+- cada commit desde {tag} viene de un PR de `renovate[bot]` mergeado por `renovate[bot]`, o de
+  un PR que solo toca `renovate.json` o la propia release automática;
 - ninguno toca `release/` ni el almacén de revocaciones;
 - `release/deploy.json` dice `auto`;
 - el CI de `main` está en verde.
@@ -406,6 +431,9 @@ def summary(decision, dry_run):
         lines.append("- Sin release: " + reason)
     if decision["pulls"]:
         lines += ["", "Automerges de Renovate desde el último tag:", "", pull_list(decision)]
+    if decision.get("outside"):
+        lines += ["", "PRs que solo tocan ficheros que no llegan a la imagen (no frenan la release):", "",
+                  "\n".join("- " + d for d in decision["outside"])]
     return "\n".join(lines) + "\n"
 
 

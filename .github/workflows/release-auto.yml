@@ -3,7 +3,8 @@ name: Release automática
 # A weekly patch release of what Renovate merged by itself (kaicorplabs-infra historia/47, AU-4).
 #
 #   Monday 14:17 UTC    prepare: if everything merged since the last tag is a Renovate automerge
-#   (or a manual run)   and CI on main is green, the kaicorp-release App opens "Preparar vX.Y.Z"
+#   (or a manual run)   or only touches files outside the image (renovate.json, this release),
+#                       and CI on main is green, the kaicorp-release App opens "Preparar vX.Y.Z"
 #                       (version and CHANGELOG only) with auto-merge. A manual run is a dry run
 #                       unless told otherwise: it decides and tries the App token, nothing else.
 #   CI green on main    tag: when that commit is the merged release pull request, the App pushes
