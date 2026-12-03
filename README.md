@@ -140,7 +140,7 @@ go build -o build/pixelforge ./cmd/pixelforge
 ./scripts/run-suites.sh auth             # one
 npm run test:drain                       # the private drain, with a fake Python
 npm run test:backchannel                 # back-channel logout against a provider that really signs
-python3 -m unittest discover -s scripts/tests   # the release rollback resolver
+python3 -m unittest discover -s scripts/tests   # the rollback resolver and the weekly release
 ```
 
 `test-auth` covers the door — a legitimate session gets in, twelve forged ones do

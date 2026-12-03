@@ -41,6 +41,29 @@ del CD puede desplegarla sin intervención; un cambio en el código que escribe
 `revocaciones.json` (`PERSISTENCE` en `scripts/rollback-baseline.py`) exige
 `manual`. Detalle en [deploy/rehearsal](deploy/rehearsal/README.md).
 
+## Release automática semanal
+
+Los lunes a las 14:17 UTC, `release-auto.yml` mira qué ha entrado en `main` desde
+el último tag. Si todo son actualizaciones que Renovate mergeó solo tras el CI
+obligatorio, alguna cambia algo más que `.github/` y `renovate.json`, y el CI de
+`main` está en verde, la App `kaicorp-release` abre «Preparar vX.Y.Z» con el
+parche siguiente (`package.json`, `package-lock.json` y `CHANGELOG.md`) y lo deja
+en auto-merge. Cuando el CI de `main` termina en verde sobre ese commit, la App
+crea el tag y `docker.yml` lo publica como cualquier release.
+
+No hay release automática si desde el último tag hay un commit humano, también un
+PR de Renovate mergeado a mano: esa release la prepara una persona. El job queda
+en verde y dice por qué. Sale en rojo, y GitHub avisa, cuando el CI de `main` está
+en rojo, hay una versión preparada sin tag, sigue abierto un PR de release o un
+cambio toca `release/` o `PERSISTENCE`. Las reglas están en
+`scripts/release-auto.py`.
+
+Una ejecución a mano (`workflow_dispatch`) es un ensayo salvo que se desmarque:
+decide, prueba el token de la App y no abre nada. La clave de la App vive en el
+entorno `release`, que solo admite `main`. Para parar las releases automáticas,
+`gh workflow disable release-auto.yml` y cerrar el PR de release si hay uno
+abierto.
+
 ## Caché de la imagen publicada
 
 `docker.yml` reutiliza la caché de BuildKit solo en las etapas `assets` (`npm ci`
