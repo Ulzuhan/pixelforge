@@ -44,19 +44,30 @@ del CD puede desplegarla sin intervención; un cambio en el código que escribe
 ## Release automática semanal
 
 Los lunes a las 14:17 UTC, `release-auto.yml` mira qué ha entrado en `main` desde
-el último tag. Si todo son actualizaciones que Renovate mergeó solo tras el CI
-obligatorio, alguna cambia algo más que `.github/` y `renovate.json`, y el CI de
-`main` está en verde, la App `kaicorp-release` abre «Preparar vX.Y.Z» con el
-parche siguiente (`package.json`, `package-lock.json` y `CHANGELOG.md`) y lo deja
-en auto-merge. Cuando el CI de `main` termina en verde sobre ese commit, la App
-crea el tag y `docker.yml` lo publica como cualquier release.
+el último tag. Hay release si se cumple todo esto:
 
-No hay release automática si desde el último tag hay un commit humano, también un
-PR de Renovate mergeado a mano: esa release la prepara una persona. El job queda
-en verde y dice por qué. Sale en rojo, y GitHub avisa, cuando el CI de `main` está
-en rojo, hay una versión preparada sin tag, sigue abierto un PR de release o un
-cambio toca `release/` o `PERSISTENCE`. Las reglas están en
-`scripts/release-auto.py`.
+- cada commit es una actualización que Renovate mergeó solo tras el CI
+  obligatorio, o un PR que solo toca ficheros que no llegan a la imagen;
+- alguno cambia algo más que `.github/` y esos ficheros;
+- el CI de `main` está en verde.
+
+En ese caso, la App `kaicorp-release` abre «Preparar vX.Y.Z» con el parche
+siguiente (`package.json`, `package-lock.json` y `CHANGELOG.md`) y lo deja en
+auto-merge. Cuando el CI de `main` termina en verde sobre ese commit, la App crea
+el tag y `docker.yml` lo publica como cualquier release.
+
+Los ficheros que no llegan a la imagen (`OUTSIDE_IMAGE`) son `renovate.json` y la
+propia release automática: su workflow, `scripts/release-auto.py`, sus pruebas y
+este documento. Una prueba comprueba que el `Dockerfile` no copia ninguno.
+
+Un PR humano que solo toca `OUTSIDE_IMAGE` no frena la release, porque no cambia
+lo que se despliega: sale listado en el resumen del job y en el PR de release.
+Cualquier otro commit humano, también un PR de Renovate mergeado a mano o un
+commit sin PR, para la release automática hasta el siguiente tag: esa release la
+prepara una persona. El job queda en verde y dice por qué. Sale en rojo, y GitHub
+avisa, cuando el CI de `main` está en rojo, hay una versión preparada sin tag,
+sigue abierto un PR de release o un cambio toca `release/` o `PERSISTENCE`. Las
+reglas están en `scripts/release-auto.py`.
 
 Una ejecución a mano (`workflow_dispatch`) es un ensayo salvo que se desmarque:
 decide, prueba el token de la App y no abre nada. La clave de la App vive en el
