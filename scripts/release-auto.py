@@ -3,12 +3,12 @@
 
 `decide` says whether there is a release. Only if every commit since the last tag comes from a
 pull request that renovate[bot] opened and merged itself (auto-merge after the required CI) or
-from a pull request that only touches OUTSIDE_IMAGE (renovate.json and the automatic release
-itself), one of them touches something besides .github/ and OUTSIDE_IMAGE (otherwise the image
-would be the same), none touches release/ or the revocation store (PERSISTENCE in
-rollback-baseline.py), release/deploy.json says auto, CI is green on the head of main, and no
-other release pull request is open. Any other pull request, also a Renovate one merged by hand,
-counts as human: whoever merged it decides the release. The version is always the next patch.
+from a pull request that only touches OUTSIDE_IMAGE (files that cannot change the image: tests,
+docs, the automatic release itself), one of them touches something besides .github/ and
+OUTSIDE_IMAGE (otherwise the image would be the same), none touches release/ or the revocation
+store (PERSISTENCE in rollback-baseline.py), release/deploy.json says auto, CI is green on the
+head of main, and no other release pull request is open. Any other pull request, also a Renovate
+one merged by hand, counts as human: whoever merged it decides the release. The version is always the next patch.
 
 Three outcomes: "release"; "skip", which is normal (the job stays green and says why); and "red",
 which needs a person (the job fails, so GitHub notifies).
@@ -44,12 +44,24 @@ LABEL = "release-automatica"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 BRANCH = "main"
 RELEASE_FILES = ("package.json", "package-lock.json", "CHANGELOG.md")
-# Files that never reach the image: Renovate's settings and the automatic release itself (its
-# workflow, this script, its tests and DEPLOYMENT.md, which describes it). The Dockerfile copies
-# none of them (a test checks it) and .dockerignore drops .github/. A human pull request that only
-# touches these does not stop the automatic release, because it does not change what is deployed.
-OUTSIDE_IMAGE = ("renovate.json", "DEPLOYMENT.md", ".github/workflows/release-auto.yml",
-                 "scripts/release-auto.py", "scripts/tests/test_release_auto.py")
+PUBLISHER = "docker.yml"
+# Files that cannot change the bytes or the labels of the published image. A human pull request
+# that only touches these does not stop the automatic release, because it does not change what
+# is deployed. Tests may decide WHETHER a release is published (CI on main must be green anyway),
+# never what it contains. Two tests hold this: none of the files reaches the final stage of the
+# Dockerfile, and nothing on the build path (the publisher, what it calls, the scripts they run)
+# matches. Patterns: `*` stays within one directory, `**/` is any number of them.
+OUTSIDE_IMAGE = (
+    # Renovate's settings and the automatic release itself (DEPLOYMENT.md describes it).
+    "renovate.json", "DEPLOYMENT.md", ".github/workflows/release-auto.yml",
+    "scripts/release-auto.py", "scripts/tests/test_release_auto.py",
+    # Tests and what only they run (go build skips _test.go files and testdata/ directories).
+    # ci.yml builds nothing here: docker.yml publishes on its own.
+    "**/*_test.go", "**/testdata/**", "scripts/tests/**", "scripts/test-*", "scripts/run-suites.sh",
+    "scripts/comun.mjs", "scripts/idp-falso.mjs", ".github/workflows/ci.yml",
+    # Documentation.
+    "README.md", "docs/**",
+)
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 HEADLINE = re.compile(r"Preparar v(\d+\.\d+\.\d+)(?: \(#\d+\))?")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -157,6 +169,37 @@ def title(pull):
     return " ".join(str(pull.get("title", "")).split())[:200]
 
 
+def _pattern(glob):
+    """A glob as an anchored regex: `**/` is zero or more directories, `**` anything, `*` anything
+    but `/`, `?` one character but `/`. Unlike fnmatch, `*` never crosses a directory."""
+    out, i = [], 0
+    while i < len(glob):
+        if glob.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif glob.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif glob[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif glob[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(glob[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+_OUTSIDE = tuple(_pattern(g) for g in OUTSIDE_IMAGE)
+
+
+def outside_image(path):
+    """Whether this path matches OUTSIDE_IMAGE."""
+    return any(r.match(path) for r in _OUTSIDE)
+
+
 def classify(git, api, commits):
     """Split commits into Renovate automerges (their pull requests), other pull requests that only
     touch OUTSIDE_IMAGE, and everything else (both described). A commit without a pull request
@@ -172,7 +215,7 @@ def classify(git, api, commits):
             continue
         who = f"(de {login(pull.get('user'))}, mergeado por {login(pull.get('merged_by'))})"
         files = git.changed(commit + "^", commit)
-        if files and all(f in OUTSIDE_IMAGE for f in files):
+        if files and all(outside_image(f) for f in files):
             outside.append(f"#{pull['number']} {title(pull)} {who}")
         else:
             others.append(f"#{pull['number']} {who}")
@@ -184,7 +227,7 @@ def guarded(files):
 
 
 def same_image(path):
-    return path.startswith(".github/") or path in OUTSIDE_IMAGE
+    return path.startswith(".github/") or outside_image(path)
 
 
 def ci_state(api, commit):
@@ -226,7 +269,8 @@ def decide(git, api, *, wait_s=CI_WAIT_S, poll_s=CI_POLL_S, sleep=time.sleep, cl
 
     files = git.changed(tag_commit, head)
     if all(same_image(f) for f in files):
-        skip.append("solo cambian .github/, renovate.json o la release automática: la imagen sería la misma")
+        skip.append("solo cambian .github/ o ficheros que no llegan a la imagen (pruebas, documentación,"
+                    " renovate.json, la release automática): la imagen sería la misma")
     touched = guarded(files)
     if touched:
         red.append("cambian ficheros que exigen una release a mano: " + ", ".join(touched))
@@ -347,8 +391,9 @@ def outside_note(decision):
     outside = decision.get("outside") or []
     if not outside:
         return ""
-    return ("\nTambién han entrado PRs que solo tocan ficheros que no llegan a la imagen (`renovate.json`"
-            " y la propia release automática), así que no cambian lo que se despliega:\n\n"
+    return ("\nTambién han entrado PRs que solo tocan ficheros que no llegan a la imagen (pruebas,"
+            " documentación, `renovate.json` o la propia release automática), así que no cambian lo"
+            " que se despliega:\n\n"
             + "\n".join("- " + d for d in outside) + "\n")
 
 
@@ -374,7 +419,7 @@ Comprobado al abrirlo, sobre `{decision['head'][:7]}`:
 
 Este PR solo cambia la versión (`package.json` y `package-lock.json`) y el `CHANGELOG.md`.
 Se mergea solo cuando pasa el CI obligatorio. Cuando el CI de `main` termine en verde sobre
-ese commit, la App crea el tag v{wanted} y `docker.yml` lo publica como cualquier release. El
+ese commit, la App crea el tag v{wanted} y `{PUBLISHER}` lo publica como cualquier release. El
 CD lo despliega solo, porque es un parche.
 
 Para parar esta release, cierra el PR.
