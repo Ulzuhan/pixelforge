@@ -2,6 +2,16 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.3 — 2026-12-04
+
+Dependency updates that Renovate merged after CI passed. No change to
+PixelForge's own code, storage format, API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- Update menores y parches (#31)
+- Update menores y parches de Actions (#32)
+- Lock file maintenance (#33)
+
 ## 0.9.2 — 2026-12-03
 
 Weekly automatic patch releases, and the Renovate and CI settings merged since
