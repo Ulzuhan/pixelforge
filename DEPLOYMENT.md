@@ -69,13 +69,16 @@ etiquetas de lo que se publica:
 - la documentación: `README.md` y `docs/`.
 
 Una prueba puede decidir **si** se publica (el CI de `main` tiene que estar en
-verde), nunca **qué** se publica. Lo vigilan dos pruebas. La primera comprueba,
-fichero a fichero, que ninguno llega a la etapa final del `Dockerfile`. `go build`
-nunca compila un `_test.go` ni mira dentro de `testdata/`, y otra prueba comprueba
-que ningún `go:embed` los recoja. La segunda recorre la ruta de build
-(`docker.yml`, lo que ejecuta y los ficheros que eso nombra, como
-`scripts/rollback-baseline.py` o el ensayo de `deploy/rehearsal/`) y falla si
-algo de ella está en la lista.
+verde), nunca **qué** se publica. Lo vigilan dos pruebas:
+
+- **La de la etapa final del `Dockerfile`:** comprueba fichero a fichero que
+  ninguno llega a ella. `go build` nunca compila un `_test.go` ni mira dentro de
+  `testdata/`, y otra prueba comprueba que ningún `go:embed` los recoja.
+- **La de la ruta de build:** recorre lo que ejecutan `docker.yml` y las líneas
+  `RUN` del `Dockerfile`, y los ficheros y directorios que eso nombra, como
+  `scripts/rollback-baseline.py` o el ensayo de `deploy/rehearsal/`. Sigue también
+  rutas con variable, `npm run` y `go test`. Falla si algo de ello está en la
+  lista.
 
 Un PR humano que solo toca `OUTSIDE_IMAGE` no frena la release, porque no cambia
 lo que se despliega: sale listado en el resumen del job y en el PR de release.
