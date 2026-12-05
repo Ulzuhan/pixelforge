@@ -2,6 +2,19 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.4 — 2026-12-06
+
+The KaiCorp app switcher and the footer list TripPanel
+(`trippanel.kaicorplabs.com`), after LinkUp, as the KaiCorp Labs home page
+does. No other change to PixelForge's own code, storage format, API, sessions
+or runtime configuration. `release/deploy.json` is `auto`.
+
+- `src/components/kaicorp-app-switcher.tsx` and `kaicorp-footer.tsx` list
+  TripPanel. Signed in, the switcher link carries `/?sso=1` like the other
+  tools.
+- Released by hand because the change reaches the image, which the automatic
+  release counts as human.
+
 ## 0.9.3 — 2026-12-04
 
 Dependency updates that Renovate merged after CI passed. No change to
