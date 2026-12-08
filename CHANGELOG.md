@@ -2,6 +2,16 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.5 — 2026-12-08
+
+Dependency updates that Renovate merged after CI passed. No change to
+PixelForge's own code, storage format, API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- Update dependency vite to v8.4.1 (#38)
+- Update menores y parches de Actions (#39)
+- Lock file maintenance (#40)
+
 ## 0.9.4 — 2026-12-06
 
 The KaiCorp app switcher and the footer list TripPanel
