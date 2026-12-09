@@ -2,6 +2,22 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.6 — 2026-12-09
+
+A rebuild of the runtime image to pick up Debian security updates. No change to
+PixelForge's own code, dependencies, storage format, API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- The weekly KaiCorp Trivy scan found two HIGH vulnerabilities with fixes in
+  the 0.9.5 image (Debian 12): CVE-2026-53613 in util-linux (`bsdutils`,
+  `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`, `mount`, `util-linux`,
+  `util-linux-extra`; fixed in `2.38.1-5+deb12u4`) and CVE-2026-136270 in glibc
+  (`libc-bin`, `libc6`; fixed in `2.36-9+deb12u15`).
+- The runtime stage already runs `apt-get upgrade`, and tags build without
+  cache, so the new tag is enough.
+- Released by hand: the automatic release has nothing to release, because
+  nothing has been merged since 0.9.5.
+
 ## 0.9.5 — 2026-12-08
 
 Dependency updates that Renovate merged after CI passed. No change to
