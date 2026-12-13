@@ -90,6 +90,114 @@ def registry_digest(tag):
     return digest
 
 
+# The registry and build attestations retain the original source revisions.
+# Pin both the current Git object and the original successful run. Only the
+# Git comparison uses the new revision. Verification always uses the original.
+_HISTORICAL = {
+    ("v0.1.0", "f9cc903c9af48bfb7c2febcee5eea5245853fa17"): (
+        33124786844, "db7b7225a79d01e1a66c34a7b38c0bf3c59de15349a3e5da4b9ff85edaefea2e",
+    ),
+    ("v0.2.0", "163dde6736f9875a706a6962305aa5a47a453132"): (
+        33127723490, "d4ac29e3b3a263f337fa9730654e26f03f977119845756feaa0a7c4f08591d90",
+    ),
+    ("v0.2.1", "a1750b63d5c545faf521c39dcf119fdabffc00ff"): (
+        33128286136, "615c508d535f7ac6e7202980d99c9a2640090b40d69a3356335b3ffa260ecee0",
+    ),
+    ("v0.2.5", "3dcd22f5bf254b79a89a69fe9575d48a6bf2b904"): (
+        33130092535, "64b46f9457eed2fba5732fff461abc64ac93946884565e5b7826066b100aa8a4",
+    ),
+    ("v0.3.0", "5be00d1db55a3ae19eac55ddcae39b3c47623527"): (
+        33137737812, "d9ccb91f0a03e0e3beb1cde1dcd3ce82a4fbf5eb92d38e0ff7225152f12b3dd9",
+    ),
+    ("v0.4.0", "a7545a3cb656fef038482991b604c6c961333447"): (
+        33219095601, "0be1ada5a3eb71af276194915dc39abb432a2ef365a1e7b5a82d44c8454a0eba",
+    ),
+    ("v0.5.0", "11600a4d12ab5840f92997af3269bfac503c2c16"): (
+        33220258024, "6128216dd86cd241a43e18a92c6ff53f907fa071c152bdd350dc743345b32e21",
+    ),
+    ("v0.6.0", "81cb2cfa3769460c69328d7c167571cc7d74ca44"): (
+        33275850443, "9386e5ee360d5a5d7c2a6e28e81e1c540c27a2a1bcdb6a2f17604ecf7b304d66",
+    ),
+    ("v0.6.1", "453f95acf700bf110ddd03a9cf9d704b3373b9b0"): (
+        33276376066, "e3bafe53ce96cc74e1a7d0284bcc13790b8a8d36d75897854f30ee0d119338af",
+    ),
+    ("v0.7.0", "23a42218324334747b42e49c28e98e089fd10827"): (
+        33279476000, "d88a0ee11e3ed1d0c1b84facc3405d1209467cd4496202026f9ba48437f08571",
+    ),
+    ("v0.7.1", "af67540ff41771fc0f27c8edc0aafc34dd03f2bf"): (
+        33335786734, "db7152842ed277d3e2768e3064c3aa7704c7bdfb70f1ebecafb20ad08b3fbad2",
+    ),
+    ("v0.7.3", "3e7c1062770ab4576492b57c35487aa90d73f0a8"): (
+        33590667817, "f882f842a0fb7c24d4005509a5b3f023d7336f64732644e34de3c33ebed7d56d",
+    ),
+    ("v0.7.4", "69704a2f9ac3308d9f91e6c65f11a5ec0da62453"): (
+        34635612926, "183c05930badbaec65d1fadef276f4761c6990fd98caf62fd463493542ebc437",
+    ),
+    ("v0.7.5", "0a8d8e98c0bd75bc4d0391095d9abe22bb00acd3"): (
+        34667495725, "0f969d66ac086b1598d253c9d310a7b73c9085d821f4c58cbc263ee6aa009801",
+    ),
+    ("v0.8.0", "672d0a71017d7f75fa1be16d1d0c1ab66a9efec0"): (
+        34885269547, "76391d6fbbed77270dd182894b3b3bc2659bfd6fe8ffd4c7c1f8613bbdf7f196",
+    ),
+    ("v0.8.1", "2805018061d1862279b506b095db4e4b8e02ecaf"): (
+        46023591233, "888c0d54f0c956d07bd5ee4b77fd6c62ecdb30dc557602a67b36aa3d4908130c",
+    ),
+    ("v0.8.3", "db2338c11273b52f7bde72dd9f41e7dea65206d1"): (
+        46795167595, "850f6f5cb91cfc6ef04a051b17063cbee37b346f84238cc11695ee9a9b9a74a7",
+    ),
+    ("v0.9.0", "343b80f235189ae855f7b222003c9fa1abd59c1a"): (
+        46813685087, "ebf8286b02c1b1f1feed6588584183413d57de4d0863f868e2655a0170f7b171",
+    ),
+    ("v0.9.1", "3f822596c8c93e5e898ad1413501957e2f03c274"): (
+        46822391736, "528858e9f6e611d9b7fce65137710a97a76a5b28e9c7f07fa50f3330648ea18f",
+    ),
+    ("v0.9.2", "2826133ce042acb4fff29a18845647ea00734a58"): (
+        47107156006, "367ae5a09669cd836430bb1bd07c37cb11e514346ed0013cf6e3c85ad872a440",
+    ),
+    ("v0.9.3", "c6c64020b52338d9c85c40a8c1c9990b937e5404"): (
+        47289430707, "c591e502f90156133b0fad128a558abf8fabcd1251245b7f47f306dbfb97bc5b",
+    ),
+    ("v0.9.4", "b882ee6c2fc4707ff140199861ae26e62e30445b"): (
+        47582301555, "34b9329c52298c788666c5719a52b8c3bcc9fe248565de4f80d0ebed3795e5f1",
+    ),
+    ("v0.9.5", "238379a056e78db33d073f2a08a433398482aed9"): (
+        47980655885, "0a721604f249e4ec23de6c7539d476c2189886a8724b3a3bb1a35ef408fabfb2",
+    ),
+    ("v0.9.6", "9b0135375adc21756520ad36cf9c1be490576713"): (
+        48370607786, "da235073bd56c3abaa049f86ab1ace4ca043106f4b4fc6dfc5daf8d41cff3f0d",
+    ),
+}
+
+
+def _published_source(tag, current, runs):
+    import hashlib
+
+    pinned = _HISTORICAL.get((tag, current))
+    if pinned is None:
+        return current
+    run_id, expected = pinned
+    for run in runs:
+        original = run.get("head_sha", "")
+        if (run.get("id") == run_id and run.get("path") == WORKFLOW
+                and run.get("event") == "push" and run.get("head_branch") == tag
+                and run.get("status") == "completed" and run.get("conclusion") == "success"
+                and (run.get("head_repository") or {}).get("full_name") == REPO
+                and isinstance(original, str) and re.fullmatch(r"[0-9a-f]{40}", original)
+                and hashlib.sha256(original.encode()).hexdigest() == expected):
+            return original
+    raise Refused("the original release record does not match the pinned source for " + tag)
+
+
+def _comparison_commit(source):
+    import hashlib
+
+    fingerprint = hashlib.sha256(source.encode()).hexdigest()
+    for (_, current), (_, expected) in _HISTORICAL.items():
+        if fingerprint == expected:
+            return current
+    return source
+
+
 def resolve():
     """Highest v0.x.y tag <= package.json that is not this commit and has a successful publication run.
 
@@ -109,6 +217,7 @@ def resolve():
     for _, tag, source in sorted(eligible, reverse=True):
         runs = command("gh", "api", f"repos/{REPO}/actions/workflows/docker.yml/runs"
                        f"?event=push&branch={tag}&status=success&per_page=20").get("workflow_runs", [])
+        source = _published_source(tag, source, runs)
         runs = [r for r in runs if r.get("head_sha") == source and r.get("path") == WORKFLOW]
         if runs:
             run = max(runs, key=lambda r: r["id"])
@@ -140,7 +249,7 @@ def policy(baseline_source, path=POLICY):
         raise Refused("release/deploy.json must be {\"deploy\": \"auto\"} or manual with a reason")
     if data["deploy"] == "manual" and not (isinstance(data.get("reason"), str) and 0 < len(data["reason"]) <= 300):
         raise Refused("a manual release must explain why in release/deploy.json")
-    changed = changed_persistence(baseline_source)
+    changed = changed_persistence(_comparison_commit(baseline_source))
     if changed and data["deploy"] != "manual":
         raise Refused("persistence changed since the previous release (" + ", ".join(changed)
                       + "): review the return and set deploy: manual")
