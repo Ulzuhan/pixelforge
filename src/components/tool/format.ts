@@ -13,27 +13,26 @@ export function looksLikeImage(file: File): boolean {
   return MIMES.has(file.type) || EXTENSIONS.test(file.name);
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 2 : 1)} MB`;
+function decimal(value: number, digits: number, lang: string) {
+  return value.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-export function formatSeconds(ms: number): string {
-  const s = ms / 1000;
-  if (s < 10) return `${s.toFixed(1)} s`;
-  if (s < 60) return `${Math.round(s)} s`;
-  const m = Math.floor(s / 60);
-  return `${m} min ${Math.round(s - m * 60)} s`;
+export function formatBytes(bytes: number, lang: string): string {
+  const units = lang === "fr" ? ["o", "Ko", "Mo"] : ["B", "KB", "MB"];
+  const scale = bytes < 1024 ? 0 : bytes < 1024 ** 2 ? 1 : 2;
+  const amount = bytes / 1024 ** scale;
+  return decimal(amount, scale && amount < 10 ? scale : 0, lang) + " " + units[scale];
 }
 
-export function formatDims(width: number, height: number): string {
-  return `${width.toLocaleString()} × ${height.toLocaleString()}`;
+export function formatSeconds(ms: number, lang: string): string {
+  const seconds = Math.round(ms / 1000);
+  if (ms < 10000) return decimal(ms / 1000, 1, lang) + " s";
+  if (seconds < 60) return seconds + " s";
+  return Math.floor(seconds / 60) + " min " + seconds % 60 + " s";
 }
 
-export function megapixels(width: number, height: number): string {
-  const mp = (width * height) / 1_000_000;
-  return `${mp < 1 ? mp.toFixed(2) : mp.toFixed(1)} MP`;
+export function formatDims(width: number, height: number, lang: string) {
+  return width.toLocaleString(lang) + " × " + height.toLocaleString(lang);
 }
 
 export function baseName(name: string): string {

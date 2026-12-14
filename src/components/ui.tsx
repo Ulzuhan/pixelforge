@@ -144,6 +144,21 @@ export function Slider({ label, hint, value, min, max, step = 1, onChange, forma
 }
 
 /* ── Tarjeta de opción (radio con descripción) ─────────────────────────── */
+function moveChoice(event: KeyboardEvent<HTMLButtonElement>) {
+  const choices = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(".choice");
+  if (!choices?.length) return;
+  const current = Array.from(choices).indexOf(event.currentTarget);
+  let next: number;
+  if (event.key === "ArrowDown" || event.key === "ArrowRight") next = (current + 1) % choices.length;
+  else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = (current + choices.length - 1) % choices.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = choices.length - 1;
+  else return;
+  event.preventDefault();
+  choices[next].focus();
+  choices[next].click();
+}
+
 export function Choice({ checked, onSelect, title, blurb, tag, tagTone }: {
   checked: boolean;
   onSelect: () => void;
@@ -153,7 +168,8 @@ export function Choice({ checked, onSelect, title, blurb, tag, tagTone }: {
   tagTone?: "accent" | "ok";
 }) {
   return (
-    <button type="button" role="radio" aria-checked={checked} className="choice" onClick={onSelect}>
+    <button type="button" role="radio" aria-checked={checked} className="choice" onClick={onSelect}
+      onKeyDown={moveChoice}>
       <span className="choice-dot" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">

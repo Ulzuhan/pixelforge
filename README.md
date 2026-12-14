@@ -1,14 +1,14 @@
 # Pixelforge
 
-**Cut the background out of a photo, or turn a logo into a vector.** Two jobs that
-normally cost a subscription and hand your images to somebody else's server. This runs
-on your machine and keeps nothing.
+**Remove a background or turn a logo into a vector.** Compare the original and
+the cutout on a checkerboard or a solid colour, then download a transparent PNG or
+a scalable SVG. The editor works in English, Spanish, French and German.
 
 [![CI](https://github.com/Ulzuhan/pixelforge/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulzuhan/pixelforge/actions/workflows/ci.yml)
 [![Container image](https://github.com/Ulzuhan/pixelforge/actions/workflows/docker.yml/badge.svg)](https://github.com/Ulzuhan/pixelforge/pkgs/container/pixelforge)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![Background removal, before and after, running on your own machine — one image in, one image out, nothing stored](assets/screenshot.jpg)
+![Interactive comparison of the original photo and the transparent cutout](assets/screenshot.jpg)
 
 - **Background removal** — [rembg](https://github.com/danielgatis/rembg), with four
   models to pick from: `isnet-general-use` (the default, most precise), `u2net` (best
@@ -16,12 +16,17 @@ on your machine and keeps nothing.
   matting and post-processing are on by default and can be turned off per job.
 - **Vectorization** — [vtracer](https://github.com/visioncortex/vtracer) turns a raster
   image into an SVG that scales to a billboard.
-- **Nothing is stored.** Uploads live in a private configurable temporary directory for as long as the job takes
-  and are swept at startup and every 30 minutes. There is no database and no user table.
-- **A workspace, not a form.** Drop an image anywhere on the page, paste it (⌘V) or pick
-  it; run with ⌘⏎; drag a slider across the before and after; check the cut-out over a
-  checkerboard, white, black or any colour; change a setting and run again on the same
-  image without uploading it twice.
+- **Temporary processing.** Choosing a file opens a local preview. Each run sends
+  the original and settings to your Pixelforge server. The server removes job
+  files after processing and sweeps leftovers at startup and every 30 minutes.
+- **Editor.** Drop an image, paste it or choose the bundled sample. Run with
+  Ctrl/⌘ + Enter and cancel with Escape. Switching the language or theme keeps
+  the file, current settings and latest result. You can also open the home page
+  with `?lang=en`, `?lang=es`, `?lang=fr` or `?lang=de`.
+- **Sample.** The landing page compares two bundled WebP assets without a
+  processing request. The original headphones image was generated for this
+  demo. Pixelforge produced the cutout with ISNet, alpha matting and cleanup.
+  In the editor, **Try a sample** loads the original so you can run either tool.
 
 ## Sign-in
 

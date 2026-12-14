@@ -1,12 +1,4 @@
-/**
- * Los ajustes de las dos herramientas: qué son, sus valores por defecto, los
- * presets, y los paneles que los editan.
- *
- * Los rangos son exactamente los que valida cada ruta (`/api/vectorize` rechaza
- * con 400 lo que se salga), y los textos explican qué hace cada mando en vez de
- * repetir su nombre: "corner threshold" no le dice nada a nadie; "el ángulo a
- * partir del cual una curva pasa a ser una esquina", sí.
- */
+import { useCopy, type Copy } from "@/app/i18n";
 import { useState } from "react";
 import { Button, Choice, Disclosure, Segmented, Slider, Switch } from "../ui";
 import { IconRefresh } from "../icons";
@@ -15,10 +7,10 @@ export type Mode = "removebg" | "vectorize";
 
 /* ── Quitar fondo ──────────────────────────────────────────────────────── */
 export const MODELS = [
-  { id: "isnet-general-use", name: "ISNet", blurb: "The sharpest masks on most subjects. Start here.", tag: "Precise", tone: "accent" },
-  { id: "u2net", name: "U²-Net", blurb: "The classic all-rounder. Strong on people and products.", tag: "Balanced", tone: undefined },
-  { id: "silueta", name: "Silueta", blurb: "A slimmer U²-Net: good edges, noticeably quicker.", tag: "Fast", tone: undefined },
-  { id: "u2netp", name: "U²-Net Lite", blurb: "The lightest model. Quickest, softer edges.", tag: "Fastest", tone: "ok" },
+  { id: "isnet-general-use", name: "ISNet", blurb: "isnet", tag: "precise", tone: "accent" },
+  { id: "u2net", name: "U²-Net", blurb: "u2net", tag: "balanced", tone: undefined },
+  { id: "silueta", name: "Silueta", blurb: "silueta", tag: "fast", tone: undefined },
+  { id: "u2netp", name: "U²-Net Lite", blurb: "u2netp", tag: "fastest", tone: "ok" },
 ] as const;
 export type ModelId = (typeof MODELS)[number]["id"];
 
@@ -59,44 +51,33 @@ export const DEFAULT_VECTORIZE: VectorizeSettings = {
 
 type PresetValues = Pick<VectorizeSettings, "hierarchical" | "curveMode" | "colorPrecision" | "filterSpeckle" | "cornerThreshold" | "spliceThreshold">;
 
-export const VEC_PRESETS: Array<{ id: string; name: string; blurb: string; values: PresetValues }> = [
+export const VEC_PRESETS: Array<{ id: "smooth" | "sharp" | "poster"; values: PresetValues }> = [
   {
     id: "smooth",
-    name: "Smooth",
-    blurb: "Flowing curves, stacked layers. Logos and drawings.",
     values: { hierarchical: "stacked", curveMode: "spline", colorPrecision: 6, filterSpeckle: 4, cornerThreshold: 60, spliceThreshold: 45 },
   },
   {
     id: "sharp",
-    name: "Sharp",
-    blurb: "Crisp corners, cut-out layers. Icons, type, pixel art.",
     values: { hierarchical: "cutout", curveMode: "polygon", colorPrecision: 8, filterSpeckle: 2, cornerThreshold: 90, spliceThreshold: 60 },
   },
   {
     id: "poster",
-    name: "Poster",
-    blurb: "Fewer colours, bolder shapes. Photos into flat prints.",
     values: { hierarchical: "stacked", curveMode: "spline", colorPrecision: 4, filterSpeckle: 10, cornerThreshold: 60, spliceThreshold: 45 },
   },
 ];
 
 /** El preset que coincide con estos ajustes, o `null` si son a medida. */
-export function presetOf(s: VectorizeSettings): string | null {
+export function presetOf(s: VectorizeSettings) {
   const match = VEC_PRESETS.find((p) => (Object.keys(p.values) as Array<keyof PresetValues>).every((k) => p.values[k] === s[k]));
   return match?.id ?? null;
 }
 
-const VEC_SLIDERS: Array<{ key: keyof VectorizeSettings; label: string; min: number; max: number; hint: string; unit?: string }> = [
-  { key: "colorPrecision", label: "Colour precision", min: 1, max: 12, hint: "How many colours survive. Higher keeps subtle shades, lower flattens them." },
-  { key: "filterSpeckle", label: "Filter speckle", min: 0, max: 64, hint: "Ignore specks smaller than this many pixels. Higher cleans up noise.", unit: " px" },
-  { key: "cornerThreshold", label: "Corner threshold", min: 1, max: 180, hint: "The angle at which a bend becomes a corner. Lower is smoother.", unit: "°" },
-  { key: "spliceThreshold", label: "Splice threshold", min: 1, max: 90, hint: "The angle under which two curves are joined into one.", unit: "°" },
-  { key: "layerDifference", label: "Layer difference", min: 1, max: 64, hint: "Colour distance between stacked layers. Lower makes more layers." },
-  { key: "lengthThreshold", label: "Length threshold", min: 1, max: 64, hint: "Paths shorter than this are dropped.", unit: " px" },
-  { key: "pathPrecision", label: "Path precision", min: 1, max: 12, hint: "Decimals kept in the SVG coordinates. Lower means a smaller file." },
-];
+const VEC_SLIDERS = [
+  ["colorPrecision", 1, 12, ""], ["filterSpeckle", 0, 64, " px"],
+  ["cornerThreshold", 1, 180, "°"], ["spliceThreshold", 1, 90, "°"],
+  ["layerDifference", 1, 64, ""], ["lengthThreshold", 1, 64, " px"], ["pathPrecision", 1, 12, ""],
+] as const;
 
-/** Los campos tal como los espera cada ruta. */
 export function toFormFields(mode: Mode, bg: RemoveBgSettings, vec: VectorizeSettings): Record<string, string> {
   if (mode === "removebg") {
     return { model: bg.model, alphaMatting: String(bg.alphaMatting), postProcess: String(bg.postProcess) };
@@ -104,124 +85,69 @@ export function toFormFields(mode: Mode, bg: RemoveBgSettings, vec: VectorizeSet
   return Object.fromEntries(Object.entries(vec).map(([k, v]) => [k, String(v)]));
 }
 
-/* ── Paneles ───────────────────────────────────────────────────────────── */
-export function RemoveBgPanel({ value, onChange }: { value: RemoveBgSettings; onChange: (v: RemoveBgSettings) => void }) {
-  return (
-    <div className="space-y-5">
-      <fieldset>
-        <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">Model</legend>
-        <div role="radiogroup" aria-label="Model" className="space-y-2">
-          {MODELS.map((m) => (
-            <Choice
-              key={m.id}
-              checked={value.model === m.id}
-              onSelect={() => onChange({ ...value, model: m.id })}
-              title={m.name}
-              blurb={m.blurb}
-              tag={m.tag}
-              tagTone={m.tone}
-            />
-          ))}
-        </div>
-      </fieldset>
+export function summarize(c: Copy, settings: RemoveBgSettings | VectorizeSettings) {
+  if ("model" in settings) {
+    return [MODELS.find(m => m.id === settings.model)?.name, settings.alphaMatting && c.matting,
+      settings.postProcess && c.cleanup].filter(Boolean).join(" · ");
+  }
+  return [c[presetOf(settings) ?? "custom"], c[settings.colormode], c[settings.curveMode]].join(" · ");
+}
 
-      <div className="space-y-1 border-t border-line pt-4">
-        <Switch
-          label="Alpha matting"
-          hint="Refines the edge around hair, fur and glass. Slower, and worth it for portraits."
-          checked={value.alphaMatting}
-          onChange={(alphaMatting) => onChange({ ...value, alphaMatting })}
-        />
-        <Switch
-          label="Clean up the mask"
-          hint="Fills small holes and removes stray specks after the cut."
-          checked={value.postProcess}
-          onChange={(postProcess) => onChange({ ...value, postProcess })}
-        />
+export function RemoveBgPanel({ value, onChange }: { value: RemoveBgSettings; onChange: (v: RemoveBgSettings) => void }) {
+  const { c } = useCopy();
+  return <div className="options">
+    <fieldset>
+      <legend>{c.model}</legend>
+      <div className="model-list" role="radiogroup" aria-label={c.model}>
+        {MODELS.map(m => <Choice key={m.id} checked={value.model === m.id}
+          onSelect={() => onChange({ ...value, model: m.id })}
+          title={m.name} blurb={c[m.blurb]} tag={c[m.tag]} tagTone={m.tone} />)}
       </div>
+    </fieldset>
+    <div className="switches">
+      <Switch label={c.matting} hint={c.mattingHint} checked={value.alphaMatting}
+        onChange={alphaMatting => onChange({ ...value, alphaMatting })} />
+      <Switch label={c.cleanup} hint={c.cleanupHint} checked={value.postProcess}
+        onChange={postProcess => onChange({ ...value, postProcess })} />
     </div>
-  );
+  </div>;
 }
 
 export function VectorizePanel({ value, onChange }: { value: VectorizeSettings; onChange: (v: VectorizeSettings) => void }) {
+  const { c } = useCopy();
   const [tuning, setTuning] = useState(false);
   const preset = presetOf(value);
-  const isDefault = JSON.stringify(value) === JSON.stringify(DEFAULT_VECTORIZE);
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">Colours</p>
-        <Segmented
-          label="Colour mode"
-          className="w-full"
-          value={value.colormode}
-          onChange={(colormode) => onChange({ ...value, colormode })}
-          options={[
-            { value: "color", label: "Full colour" },
-            { value: "binary", label: "Black & white" },
-          ]}
-        />
+  return <div className="options">
+    <fieldset>
+      <legend>{c.colors}</legend>
+      <Segmented label={c.colors} className="w-full" value={value.colormode}
+        onChange={colormode => onChange({ ...value, colormode })}
+        options={[{ value: "color", label: c.color }, { value: "binary", label: c.binary }]} />
+    </fieldset>
+    <fieldset>
+      <legend>{c.style}{!preset && " · " + c.custom}</legend>
+      <div className="model-list" role="radiogroup" aria-label={c.style}>
+        {VEC_PRESETS.map(p => <Choice key={p.id} checked={preset === p.id}
+          onSelect={() => onChange({ ...value, ...p.values })} title={c[p.id]} blurb={c[`${p.id}Desc`]} />)}
       </div>
-
+    </fieldset>
+    <Disclosure open={tuning} onToggle={() => setTuning(!tuning)} label={c.advanced}>
       <fieldset>
-        <legend className="mb-2 flex w-full items-center justify-between text-xs font-medium uppercase tracking-wider text-ink-3">
-          <span>Style</span>
-          {!preset && <span className="tag tag-accent normal-case tracking-normal">Custom</span>}
-        </legend>
-        <div role="radiogroup" aria-label="Style" className="space-y-2">
-          {VEC_PRESETS.map((p) => (
-            <Choice key={p.id} checked={preset === p.id} onSelect={() => onChange({ ...value, ...p.values })} title={p.name} blurb={p.blurb} />
-          ))}
-        </div>
+        <legend>{c.layers}</legend>
+        <Segmented label={c.layers} className="w-full" value={value.hierarchical}
+          onChange={hierarchical => onChange({ ...value, hierarchical })}
+          options={[{ value: "stacked", label: c.stacked }, { value: "cutout", label: c.cutLayer }]} />
       </fieldset>
-
-      <Disclosure open={tuning} onToggle={() => setTuning((v) => !v)} label="Fine-tune">
-        <div className="space-y-4">
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-ink">Layers</p>
-            <Segmented
-              label="Layers"
-              className="w-full"
-              value={value.hierarchical}
-              onChange={(hierarchical) => onChange({ ...value, hierarchical })}
-              options={[
-                { value: "stacked", label: "Stacked", title: "Shapes overlap, smooth transitions" },
-                { value: "cutout", label: "Cutout", title: "Shapes sit side by side, no overlaps" },
-              ]}
-            />
-          </div>
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-ink">Curves</p>
-            <Segmented
-              label="Curve fitting"
-              className="w-full"
-              value={value.curveMode}
-              onChange={(curveMode) => onChange({ ...value, curveMode })}
-              options={[
-                { value: "spline", label: "Spline", title: "Smooth Bézier curves" },
-                { value: "polygon", label: "Polygon", title: "Straight segments" },
-                { value: "pixel", label: "Pixel", title: "Keeps the pixel grid" },
-              ]}
-            />
-          </div>
-          {VEC_SLIDERS.map((s) => (
-            <Slider
-              key={s.key}
-              label={s.label}
-              hint={s.hint}
-              min={s.min}
-              max={s.max}
-              value={value[s.key] as number}
-              format={(v) => `${v}${s.unit ?? ""}`}
-              onChange={(v) => onChange({ ...value, [s.key]: v })}
-            />
-          ))}
-          <Button size="sm" variant="ghost" icon={<IconRefresh />} disabled={isDefault} onClick={() => onChange(DEFAULT_VECTORIZE)}>
-            Reset to defaults
-          </Button>
-        </div>
-      </Disclosure>
-    </div>
-  );
+      <fieldset>
+        <legend>{c.curves}</legend>
+        <Segmented label={c.curves} className="w-full" value={value.curveMode}
+          onChange={curveMode => onChange({ ...value, curveMode })}
+          options={[{ value: "spline", label: c.spline }, { value: "polygon", label: c.polygon }, { value: "pixel", label: c.pixel }]} />
+      </fieldset>
+      {VEC_SLIDERS.map(([key,min,max,unit]) => <Slider key={key} label={c[key]} hint={c[`${key}Hint`]}
+        min={min} max={max} value={value[key]} format={v => v + unit} onChange={v => onChange({ ...value, [key]: v })} />)}
+      <Button size="sm" variant="ghost" icon={<IconRefresh />} disabled={JSON.stringify(value) === JSON.stringify(DEFAULT_VECTORIZE)}
+        onClick={() => onChange(DEFAULT_VECTORIZE)}>{c.reset}</Button>
+    </Disclosure>
+  </div>;
 }

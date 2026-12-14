@@ -13,13 +13,13 @@
  * 413 es "esa imagen no", y así se cuentan.
  */
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import type { Mode } from "./settings";
+import type { Mode, RemoveBgSettings, VectorizeSettings } from "./settings";
 import { baseName, imageDims, svgInfo } from "./format";
 
 export type JobStatus = "idle" | "uploading" | "processing" | "done" | "error";
 
 export interface JobError {
-  message: string;
+  message: "expired" | "rejected" | "limit" | "busy" | "smaller" | "unreadable" | "offline" | "timeout";
   status?: number;
   /** Cuándo merece la pena reintentar (ms desde epoch), si el servidor lo dijo. */
   retryAt?: number;
@@ -38,9 +38,7 @@ export interface JobResult {
   bytes: number;
   ms: number;
   /** Con qué ajustes se hizo, para saber si los de ahora son otros. */
-  settingsKey: string;
-  /** Los mismos ajustes, dichos en una línea. */
-  summary: string;
+  settings: RemoveBgSettings | VectorizeSettings;
 }
 
 interface JobState {
@@ -58,24 +56,20 @@ export interface RunArgs {
   file: File;
   mode: Mode;
   fields: Record<string, string>;
-  settingsKey: string;
-  summary: string;
+  settings: RemoveBgSettings | VectorizeSettings;
 }
 
-function describe(status: number, serverMessage: string | null, retryAfter: string | null): JobError {
+function describe(status: number, retryAfter: string | null): JobError {
   const seconds = Number(retryAfter);
   const retryAt = Number.isFinite(seconds) && seconds > 0 ? Date.now() + seconds * 1000 : undefined;
   switch (status) {
-    case 401:
-      return { status, signIn: true, message: "Your session has expired. Sign in again to keep going." };
-    case 403:
-      return { status, message: "The request was rejected as cross-origin. Reload the page and try again." };
-    case 429:
-      return { status, retryAt, message: "You have hit this account's hourly limit." };
-    case 503:
-      return { status, retryAt: retryAt ?? Date.now() + 30_000, message: "The machine is busy with other jobs right now." };
-    default:
-      return { status, message: serverMessage || `Processing failed (HTTP ${status}).` };
+    case 401: return { status, signIn: true, message: "expired" };
+    case 403: return { status, message: "rejected" };
+    case 413: return { status, message: "smaller" };
+    case 429: return { status, retryAt, message: "limit" };
+    case 503: return { status, retryAt: retryAt ?? Date.now() + 30_000, message: "busy" };
+    case 504: return { status, message: "timeout" };
+    default: return { status, message: "unreadable" };
   }
 }
 
@@ -85,7 +79,7 @@ export function useJob() {
   const previousUrl = state.result?.url ?? null;
 
   const run = useCallback(
-    ({ file, mode, fields, settingsKey, summary }: RunArgs) => {
+    ({ file, mode, fields, settings }: RunArgs) => {
       xhrRef.current?.abort();
       if (previousUrl) URL.revokeObjectURL(previousUrl);
 
@@ -103,27 +97,24 @@ export function useJob() {
       // proceso: si algo caduca, que sea su mensaje el que llegue, no el nuestro.
       xhr.timeout = 190_000;
 
-      const fail = (error: JobError) => setState({ status: "error", progress: 0, startedAt, result: null, error });
+      const fail = (error: JobError) => {
+        if (xhrRef.current !== xhr) return;
+        xhrRef.current = null;
+        setState({ status: "error", progress: 0, startedAt, result: null, error });
+      };
 
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) setState((s) => (s.status === "uploading" ? { ...s, progress: e.loaded / e.total } : s));
       };
       xhr.upload.onload = () => setState((s) => (s.status === "uploading" ? { ...s, status: "processing", progress: 1 } : s));
-      xhr.onerror = () => fail({ message: "The connection dropped before the server answered. Check the network and try again." });
-      xhr.ontimeout = () => fail({ message: "This took longer than three minutes and was stopped. Try a smaller image or a lighter model." });
+      xhr.onerror = () => fail({ message: "offline" });
+      xhr.ontimeout = () => fail({ message: "timeout" });
       xhr.onabort = () => setState(IDLE);
       xhr.onload = async () => {
-        if (xhrRef.current === xhr) xhrRef.current = null;
+        if (xhrRef.current !== xhr) return;
         const blob = xhr.response as Blob;
         if (xhr.status < 200 || xhr.status >= 300) {
-          let message: string | null = null;
-          try {
-            const parsed = JSON.parse(await blob.text());
-            message = typeof parsed?.error === "string" ? parsed.error : null;
-          } catch {
-            message = null;
-          }
-          fail(describe(xhr.status, message, xhr.getResponseHeader("Retry-After")));
+          fail(describe(xhr.status, xhr.getResponseHeader("Retry-After")));
           return;
         }
 
@@ -137,8 +128,7 @@ export function useJob() {
           filename: `${baseName(file.name)}${mode === "removebg" ? "-nobg.png" : ".svg"}`,
           bytes: blob.size,
           ms: Date.now() - startedAt,
-          settingsKey,
-          summary,
+          settings,
         };
         try {
           if (kind === "png") {
@@ -149,6 +139,12 @@ export function useJob() {
         } catch {
           // Sin dimensiones se puede vivir; sin resultado, no.
         }
+        // The file or mode may have changed while the image was decoded.
+        if (xhrRef.current !== xhr) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        xhrRef.current = null;
         setState({ status: "done", progress: 1, startedAt, result, error: null });
       };
 
@@ -161,6 +157,7 @@ export function useJob() {
   const cancel = useCallback(() => {
     xhrRef.current?.abort();
     xhrRef.current = null;
+    setState(IDLE);
   }, []);
 
   const clear = useCallback(() => {
