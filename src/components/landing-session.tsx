@@ -1,3 +1,4 @@
+import { accountLink, useCopy } from "@/app/i18n";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconArrow } from "./icons";
 
@@ -44,6 +45,7 @@ export function LandingSession({
   signinError?: boolean;
   children: ReactNode;
 }) {
+  const { c, lang, text } = useCopy();
   const [state, setState] = useState<SessionState | null>(null);
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function LandingSession({
           } | null
         ) => {
           if (cancelled || !s?.signed_in) return;
-          const name = String(s.name || "account").slice(0, 40);
+          const name = String(s.name || "").slice(0, 40);
           const accountUrl =
             typeof s.account_url === "string" && s.account_url
               ? s.account_url
@@ -121,46 +123,16 @@ export function LandingSession({
     clearStorage(ATTEMPTED_KEY);
   };
 
-  if (state.kind === "continue") {
-    return (
-      <>
-        <div className="rise rise-3 mt-8 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
-          <a href={loginHref} onClick={clearSuppression} className="btn btn-primary btn-lg">
-            Continue as {state.name} <IconArrow />
-          </a>
-        </div>
-        <p className="rise rise-4 mt-3 text-xs text-ink-3">Signed in to your KaiCorp Labs account.</p>
-      </>
-    );
-  }
-
-  const label =
-    state.kind === "requestable"
-      ? "Ask for access"
-      : state.kind === "pending"
-        ? "View request"
-        : "Your account";
-  const note =
-    state.kind === "pending"
-      ? "Waiting for approval"
-      : state.kind === "invite_only"
-        ? "By invitation only"
-        : "";
-
-  return (
-    <>
-      <div className="rise rise-3 mt-8 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
-        <a
-          href={state.accountUrl}
-          className={`btn btn-lg ${state.kind === "requestable" ? "btn-primary" : "btn-secondary"}`}
-        >
-          {label} <IconArrow />
+  const name = state.name || text("myAccount");
+  const note = state.kind === "pending" ? c.waiting : state.kind === "invite_only" ? c.invitation : "";
+  return <div className="access">
+    {state.kind === "continue" ?
+      <a href={loginHref} onClick={clearSuppression} className="btn btn-primary btn-lg">{c.resume} {name} <IconArrow /></a>
+      : <>
+        <a href={accountLink(state.accountUrl, lang) ?? undefined} className="btn btn-primary btn-lg">
+          {c[state.kind]} <IconArrow />
         </a>
-      </div>
-      <p className="rise rise-4 mt-3 text-xs text-ink-3">
-        Signed in as {state.name}
-        {note ? ` · ${note}` : ""}
-      </p>
-    </>
-  );
+        <p>{c.signedIn} {name}{note && " · " + note}</p>
+      </>}
+  </div>;
 }

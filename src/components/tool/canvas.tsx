@@ -1,3 +1,4 @@
+import { useCopy } from "@/app/i18n";
 /**
  * El escenario: la imagen cargada, y cuando hay resultado, el antes y el después
  * uno encima del otro con una línea que se arrastra.
@@ -12,7 +13,7 @@ import { Button, Segmented } from "../ui";
 import { IconArrowsH, IconImage, IconRefresh, IconX } from "../icons";
 import type { JobResult, JobStatus } from "./use-job";
 import type { Mode } from "./settings";
-import { formatBytes, formatDims, formatSeconds, megapixels } from "./format";
+import { formatBytes, formatDims, formatSeconds } from "./format";
 
 export interface LoadedImage {
   file: File;
@@ -30,14 +31,14 @@ export interface Backdrop {
   color: string;
 }
 
-const BACKDROPS: Array<{ kind: Exclude<BackdropKind, "custom">; label: string; className: string }> = [
-  { kind: "checker", label: "Dark checkerboard", className: "checker" },
-  { kind: "checker-light", label: "Light checkerboard", className: "checker checker-light" },
-  { kind: "white", label: "White", className: "bg-white" },
-  { kind: "black", label: "Black", className: "bg-black" },
+const BACKDROPS: Array<{ kind: Exclude<BackdropKind, "custom">; label: "checker" | "light" | "white" | "black"; className: string }> = [
+  { kind: "checker", label: "checker", className: "checker" },
+  { kind: "checker-light", label: "light", className: "checker checker-light" },
+  { kind: "white", label: "white", className: "bg-white" },
+  { kind: "black", label: "black", className: "bg-black" },
 ];
 
-const PAD = 28;
+const PAD = 16;
 
 function useElementSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -72,6 +73,7 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
   onClear: () => void;
   onCancel: () => void;
 }) {
+  const { c, lang } = useCopy();
   const [stageRef, stage] = useElementSize<HTMLDivElement>();
   const [pos, setPos] = useState(50);
   const dragging = useRef(false);
@@ -130,85 +132,24 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
     e.preventDefault();
   };
 
-  const phase =
-    status === "uploading"
-      ? { title: `Uploading ${Math.round(progress * 100)}%`, hint: "Sending the original at full resolution." }
-      : mode === "removebg"
-        ? { title: "Removing the background", hint: "The first run downloads the model (about 180 MB) and takes longer. After that, a matter of seconds." }
-        : { title: "Tracing curves", hint: "Large images are scaled to 2048 px on the long side before tracing." };
-
+  const phase = status === "uploading"
+    ? { title: c.uploading + " " + Math.round(progress * 100) + "%", hint: c.sending }
+    : mode === "removebg" ? { title: c.cutting, hint: c.cuttingHint } : { title: c.tracing, hint: c.tracingHint };
   return (
-    <section className="panel flex flex-col overflow-hidden" aria-label="Canvas">
-      {/* ── Barra superior ─────────────────────────────────────────────── */}
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <IconImage className="shrink-0 text-ink-3" />
-          <span className="truncate font-medium" title={input.file.name}>{input.file.name}</span>
-          <span className="hidden shrink-0 font-mono text-[11px] text-ink-3 sm:inline">
-            {input.width && input.height ? `${formatDims(input.width, input.height)} · ${megapixels(input.width, input.height)} · ` : ""}
-            {formatBytes(input.file.size)}
-          </span>
-        </div>
-
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {hasResult && input.previewable && (
-            <Segmented
-              label="View"
-              value={view}
-              onChange={onView}
-              options={[
-                { value: "compare", label: "Compare", icon: <IconArrowsH /> },
-                { value: "before", label: "Original" },
-                { value: "after", label: "Result" },
-              ]}
-            />
-          )}
-
-          <div role="radiogroup" aria-label="Preview background" className="flex items-center gap-1.5 rounded-xl border border-line bg-bg-2 p-1.5">
-            {BACKDROPS.map((b) => (
-              <button
-                key={b.kind}
-                type="button"
-                role="radio"
-                aria-checked={backdrop.kind === b.kind}
-                aria-label={b.label}
-                title={b.label}
-                className={`swatch ${b.className}`}
-                onClick={() => onBackdrop({ ...backdrop, kind: b.kind })}
-              />
-            ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={backdrop.kind === "custom"}
-              aria-label="Custom colour"
-              title="Custom colour"
-              className="swatch"
-              style={{ background: backdrop.kind === "custom" ? backdrop.color : "conic-gradient(#ff6b6b, #ffc247, #43d787, #45e0f5, #a78bfa, #ff6b6b)" }}
-              onClick={() => colorInput.current?.click()}
-            />
-            <input
-              ref={colorInput}
-              type="color"
-              value={backdrop.color}
-              aria-hidden
-              tabIndex={-1}
-              className="pointer-events-none absolute size-0 opacity-0"
-              onChange={(e) => onBackdrop({ kind: "custom", color: e.target.value })}
-            />
-          </div>
-
-          <Button size="sm" variant="ghost" icon={<IconRefresh />} onClick={onReplace} disabled={busy}>
-            <span className="hidden sm:inline">Replace</span>
+    <section className="panel canvas" aria-label={c.canvas}>
+      <header className="file-strip">
+        <IconImage className="shrink-0 text-accent" />
+        <strong className="truncate" title={input.file.name}>{input.file.name}</strong>
+        <div>
+          <Button size="sm" variant="ghost" icon={<IconRefresh />} onClick={onReplace} disabled={busy} aria-label={c.replace}>
+            <span className="hidden sm:inline">{c.replace}</span>
           </Button>
-          <Button size="sm" variant="ghost" className="btn-icon" aria-label="Remove image" title="Remove image" onClick={onClear} disabled={busy}>
+          <Button size="sm" variant="ghost" className="btn-icon" aria-label={c.remove} title={c.remove} onClick={onClear} disabled={busy}>
             <IconX />
           </Button>
         </div>
       </header>
-
-      {/* ── Escenario ──────────────────────────────────────────────────── */}
-      <div ref={stageRef} className="stage stage-vignette h-[clamp(340px,calc(100vh-15rem),760px)]">
+      <div ref={stageRef} className="stage">
         <div
           className={`compare relative overflow-hidden rounded-lg shadow-[0_20px_60px_-20px_rgba(0,0,0,.8)] ${backdropClass} ${comparing ? "cursor-ew-resize" : ""}`}
           style={boxStyle}
@@ -219,15 +160,15 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
         >
           {input.previewable ? (
             effectiveView !== "after" && (
-              <img src={input.url} alt="Original" draggable={false} className="absolute inset-0 h-full w-full select-none object-contain" />
+              <img src={input.url} alt={c.original} style={{clipPath:comparing ? "inset(0 calc(100% - var(--pos)) 0 0)" : undefined}} draggable={false} className="absolute inset-0 h-full w-full select-none object-contain" />
             )
           ) : (
             !hasResult && (
               <div className="grid h-full w-full place-items-center bg-surface-2 p-6 text-center">
                 <div>
                   <IconImage size="2rem" className="mx-auto text-ink-3" />
-                  <p className="mt-3 text-sm font-medium">No preview for this format in your browser</p>
-                  <p className="mt-1 text-xs text-ink-3">It will be processed all the same; the result will show here.</p>
+                  <p className="mt-3 text-sm font-medium">{c.noPreview}</p>
+                  <p className="mt-1 text-xs text-ink-3">{c.canProcess}</p>
                 </div>
               </div>
             )
@@ -236,7 +177,7 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
           {result && effectiveView !== "before" && (
             <img
               src={result.url}
-              alt={result.mode === "removebg" ? "Background removed" : "Vectorized"}
+              alt={result.mode === "removebg" ? c.cutout : c.svg}
               draggable={false}
               className={`absolute inset-0 h-full w-full select-none object-contain ${comparing ? "compare-after" : ""}`}
             />
@@ -248,7 +189,8 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
               <div
                 role="slider"
                 tabIndex={0}
-                aria-label="Reveal the result"
+                aria-label={c.slide}
+                aria-valuetext={Math.round(pos) + "% " + c.original}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(pos)}
@@ -257,8 +199,8 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
               >
                 <IconArrowsH />
               </div>
-              <span className="compare-label left-3">Before</span>
-              <span className="compare-label right-3">After</span>
+              <span className="compare-label left-3">{c.before}</span>
+              <span className="compare-label right-3">{c.after}</span>
             </>
           )}
         </div>
@@ -268,9 +210,9 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
             <div className="panel-glass pop flex w-[min(92%,22rem)] flex-col items-center rounded-2xl px-6 py-7 text-center">
               <div className="ring" aria-hidden />
               <p className="mt-5 text-base font-semibold">{phase.title}</p>
-              <p className="mt-1 font-mono text-xs text-accent tabular-nums">{formatSeconds(elapsedMs)}</p>
+              <p className="mt-1 font-mono text-xs text-accent tabular-nums">{formatSeconds(elapsedMs, lang)}</p>
               <p className="mt-3 text-xs leading-relaxed text-ink-3">{phase.hint}</p>
-              <Button size="sm" variant="ghost" className="mt-4" onClick={onCancel}>Cancel</Button>
+              <Button size="sm" variant="ghost" className="mt-4" onClick={onCancel}>{c.cancel}</Button>
             </div>
           </div>
         )}
@@ -281,6 +223,28 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
           <span style={{ width: `${progress * 100}%` }} />
         </div>
       )}
+      <div className="canvas-bar">
+        {hasResult && input.previewable ? (
+          <Segmented label={c.view} value={view} onChange={onView}
+            options={[{ value: "compare", label: c.compare, icon: <IconArrowsH /> },
+              { value: "before", label: c.original }, { value: "after", label: c.result }]} />
+        ) : <span className="font-mono text-xs text-ink-3">
+          {input.width && input.height && formatDims(input.width, input.height, lang) + " · "}
+          {formatBytes(input.file.size,lang)}
+        </span>}
+        <div role="group" aria-label={c.preview} className="backgrounds">
+          {BACKDROPS.map(b => <button key={b.kind} type="button" aria-pressed={backdrop.kind === b.kind}
+            aria-label={c[b.label]} title={c[b.label]} className={"swatch " + b.className}
+            onClick={() => onBackdrop({ ...backdrop, kind: b.kind })} />)}
+          <button type="button" aria-pressed={backdrop.kind === "custom"} aria-label={c.customColor}
+            title={c.customColor} className="swatch"
+            style={{ background: backdrop.kind === "custom" ? backdrop.color : "conic-gradient(#ff6b6b, #ffc247, #43d787, #45e0f5, #a78bfa, #ff6b6b)" }}
+            onClick={() => colorInput.current?.click()} />
+          <input ref={colorInput} type="color" aria-label={c.customColor} value={backdrop.color}
+            tabIndex={-1} className="pointer-events-none absolute size-0 opacity-0"
+            onChange={e => onBackdrop({ kind: "custom", color: e.target.value })} />
+        </div>
+      </div>
     </section>
   );
 }
