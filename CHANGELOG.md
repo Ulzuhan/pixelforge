@@ -2,6 +2,16 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.10.0 — 2026-12-14
+
+- Compare the original sample photo with its ISNet cutout and try different
+  backgrounds before signing in.
+- Remove backgrounds and vectorize images in a redesigned editor with a
+  before-and-after view, adjustable settings and PNG or SVG downloads.
+- Use the landing page and editor in English, Spanish, French or German.
+  Switching language or theme keeps your image, settings and result.
+- The processing engines, models, storage format and session handling are unchanged.
+
 ## 0.9.7 — 2026-12-14
 
 - Use the shared KaiCorp app switcher in four languages. Changing language or
