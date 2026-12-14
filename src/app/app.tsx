@@ -1,7 +1,6 @@
+import { ToolHeader, SignIn, useNavigation } from "../suite/ToolHeader";
 import { KaiCorpFooter } from "@/components/kaicorp-footer";
-import { KaiCorpHeader } from "@/components/kaicorp-header";
 import { KaiCorpAccountMenu } from "@/components/kaicorp-account-menu";
-import { KaiCorpThemeToggle } from "@/components/kaicorp-theme-toggle";
 import { Landing } from "@/components/landing";
 import { Tool } from "@/components/tool/tool";
 import NotFound from "@/app/not-found";
@@ -17,26 +16,23 @@ import { ErrorBoundary, GlobalError, PageError } from "@/app/error-page";
  * apps, in the same place in all of them.
  */
 export function App({ config }: { config: PageConfig }) {
+  const { labels } = useNavigation();
   const { account } = config;
   return (
     <ErrorBoundary fallback={(reset) => <GlobalError reset={reset} />}>
-      <KaiCorpHeader
-        app="Pixelforge"
+      <ToolHeader
         current="pixelforge"
         showSwitcher={config.footerLinks}
         signedIn={Boolean(account)}
       >
         <div className="flex items-center gap-2">
           {account ? (
-            <KaiCorpAccountMenu email={account.email} name={account.name} accountUrl={config.accountUrl} />
+            <KaiCorpAccountMenu labels={labels} email={account.email} name={account.name} accountUrl={config.accountUrl} />
           ) : (
-            <a href="/api/auth/login" className="btn btn-secondary btn-sm">
-              Sign in
-            </a>
+            <SignIn />
           )}
-          <KaiCorpThemeToggle />
         </div>
-      </KaiCorpHeader>
+      </ToolHeader>
       <ErrorBoundary fallback={(reset, error) => <PageError error={error} reset={reset} />}>
         <Page config={config} />
       </ErrorBoundary>

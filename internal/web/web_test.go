@@ -94,7 +94,7 @@ func TestRenderLanding(t *testing.T) {
 
 	mustContain(t, doc,
 		"<!DOCTYPE html>",
-		`<html lang="en" class="h-full antialiased">`,
+		`<html lang="en" class="h-full antialiased" data-kc-host="pixelforge">`,
 		`<meta name="color-scheme" content="light dark">`,
 		`<script type="module" src="/assets/main-A1.js" nonce="bm9uY2UtMTIz"></script>`,
 		`<link rel="stylesheet" href="/assets/main-A1.css" nonce="bm9uY2UtMTIz">`,

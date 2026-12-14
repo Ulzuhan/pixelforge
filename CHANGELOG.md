@@ -2,6 +2,11 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.9.7 — 2026-12-14
+
+- Use the shared KaiCorp app switcher in four languages. Changing language or
+  theme keeps the current image on the canvas.
+
 ## 0.9.6 — 2026-12-09
 
 A rebuild of the runtime image to pick up Debian security updates. No change to
