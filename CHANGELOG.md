@@ -2,6 +2,12 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.10.1 — 2026-12-15
+
+- Remember the selected language and theme when opening KaiCorp Account and
+  switching between hosted tools. Keep sign-in URLs and session handling
+  unchanged.
+
 ## 0.10.0 — 2026-12-14
 
 - Compare the original sample photo with its ISNet cutout and try different
