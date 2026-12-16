@@ -2,6 +2,11 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.10.2 — 2026-12-16
+
+- Open the StatusDrop dashboard from the app switcher. Keep System status on
+  the public board for visitors and signed-in users in all four languages.
+
 ## 0.10.1 — 2026-12-15
 
 - Remember the selected language and theme when opening KaiCorp Account and
