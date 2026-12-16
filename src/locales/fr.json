@@ -62,6 +62,7 @@
   "tracing": "Tracé des courbes",
   "tracingHint": "Les grandes images sont réduites à 2048 px sur le côté le plus long.",
   "cancel": "Annuler",
+  "jobInProgress": "Le traitement est en cours. Attendez la fin ou cliquez sur « Annuler » avant d’ouvrir une autre image.",
   "again": "Relancer",
   "update": "Appliquer les réglages",
   "stale": "Ce résultat utilise les réglages précédents.",

@@ -62,6 +62,7 @@
   "tracing": "Tracing curves",
   "tracingHint": "Large images are scaled to 2048 px on the longest side.",
   "cancel": "Cancel",
+  "jobInProgress": "Your image is still processing. Wait for it to finish or select Cancel before opening another image.",
   "again": "Run again",
   "update": "Apply changes",
   "stale": "This result uses your previous settings.",

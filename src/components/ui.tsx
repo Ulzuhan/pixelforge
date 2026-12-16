@@ -35,15 +35,17 @@ export interface SegmentOption<T extends string> {
   title?: string;
 }
 
-export function Segmented<T extends string>({ value, onChange, options, label, size = "md", className = "" }: {
+export function Segmented<T extends string>({ value, onChange, options, label, size = "md", className = "", disabled = false }: {
   value: T;
   onChange: (value: T) => void;
   options: SegmentOption<T>[];
+  disabled?: boolean;
   label: string;
   size?: "md" | "lg";
   className?: string;
 }) {
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
     const index = options.findIndex((o) => o.value === value);
     if (index < 0) return;
     let next = index;
@@ -66,6 +68,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
             key={o.value}
             type="button"
             role="radio"
+            disabled={disabled}
             aria-checked={checked}
             tabIndex={checked ? 0 : -1}
             title={o.title}

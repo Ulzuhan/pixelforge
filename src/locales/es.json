@@ -62,6 +62,7 @@
   "tracing": "Trazando curvas",
   "tracingHint": "Las imágenes grandes se reducen a 2048 px en el lado más largo.",
   "cancel": "Cancelar",
+  "jobInProgress": "Tu imagen sigue en proceso. Espera a que termine o pulsa Cancelar antes de abrir otra.",
   "again": "Volver a procesar",
   "update": "Aplicar cambios",
   "stale": "El resultado corresponde a los ajustes anteriores.",

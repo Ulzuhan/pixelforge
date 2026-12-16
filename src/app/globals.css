@@ -255,7 +255,9 @@ h1, h2, h3, .display {
   line-height: 1.1;
   transition: color 160ms, background-color 200ms, box-shadow 200ms;
 }
-.seg > [role="radio"]:hover { color: var(--ink-2); }
+.seg > [role="radio"]:enabled:hover { color: var(--ink-2); }
+.seg > [role="radio"]:disabled { cursor: not-allowed; }
+.seg > [role="radio"]:disabled[aria-checked="false"] { opacity: .55; }
 .seg > [role="radio"][aria-checked="true"] {
   color: var(--ink);
   background: var(--surface-3);
@@ -549,6 +551,9 @@ h1, h2, h3, .display {
 .pop { animation: pop-in 260ms var(--ease-spring) both; }
 
 .toast {
+  pointer-events: none;
+  width: max-content;
+  max-width: min(30rem, 90%);
   position: fixed;
   left: 50%;
   bottom: 1.5rem;

@@ -76,11 +76,13 @@ function describe(status: number, retryAfter: string | null): JobError {
 export function useJob() {
   const [state, setState] = useState<JobState>(IDLE);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  // Also covers the gap before React commits the busy state, and result decoding.
+  const isRunning = useCallback(() => xhrRef.current !== null, []);
   const previousUrl = state.result?.url ?? null;
 
   const run = useCallback(
     ({ file, mode, fields, settings }: RunArgs) => {
-      xhrRef.current?.abort();
+      if (xhrRef.current) return;
       if (previousUrl) URL.revokeObjectURL(previousUrl);
 
       const startedAt = Date.now();
@@ -109,7 +111,11 @@ export function useJob() {
       xhr.upload.onload = () => setState((s) => (s.status === "uploading" ? { ...s, status: "processing", progress: 1 } : s));
       xhr.onerror = () => fail({ message: "offline" });
       xhr.ontimeout = () => fail({ message: "timeout" });
-      xhr.onabort = () => setState(IDLE);
+      xhr.onabort = () => {
+        if (xhrRef.current !== xhr) return;
+        xhrRef.current = null;
+        setState(IDLE);
+      };
       xhr.onload = async () => {
         if (xhrRef.current !== xhr) return;
         const blob = xhr.response as Blob;
@@ -155,20 +161,22 @@ export function useJob() {
   );
 
   const cancel = useCallback(() => {
-    xhrRef.current?.abort();
+    const active = xhrRef.current;
+    if (!active) return;
     xhrRef.current = null;
+    active.abort();
     setState(IDLE);
   }, []);
 
   const clear = useCallback(() => {
-    xhrRef.current?.abort();
-    xhrRef.current = null;
+    // Resetting the view is never permission to stop a request.
+    if (xhrRef.current) return;
     if (previousUrl) URL.revokeObjectURL(previousUrl);
     setState(IDLE);
   }, [previousUrl]);
 
   const busy = state.status === "uploading" || state.status === "processing";
-  return { ...state, busy, run, cancel, clear };
+  return { ...state, busy, isRunning, run, cancel, clear };
 }
 
 /* ── Un reloj que sólo corre mientras alguien lo mira ──────────────────── */
