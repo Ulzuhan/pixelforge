@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Ulzuhan/pixelforge/internal/jsstr"
@@ -18,6 +19,17 @@ var (
 	cgroupMax     = "/sys/fs/cgroup/memory.max"
 	cgroupCurrent = "/sys/fs/cgroup/memory.current"
 )
+
+// LimitedForISNet excludes only cgroups at or below the measured failure
+// threshold for ISNet. Unknown or unlimited budgets retain all models.
+func LimitedForISNet() bool {
+	raw, err := os.ReadFile(cgroupMax)
+	if err != nil {
+		return false
+	}
+	limit, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+	return err == nil && limit > 0 && limit <= 2560*1024*1024
+}
 
 // ReadMemory is leerMemoriaDisponible(): the host's MemAvailable must be at
 // least minMemMiB and the cgroup's free memory (memory.max −

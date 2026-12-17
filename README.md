@@ -11,8 +11,8 @@ a scalable SVG. The editor works in English, Spanish, French and German.
 ![Interactive comparison of the original photo and the transparent cutout](assets/screenshot.jpg)
 
 - **Background removal** — [rembg](https://github.com/danielgatis/rembg), with four
-  models to pick from: `isnet-general-use` (the default, most precise), `u2net` (best
-  all-round), `silueta` (good edges, fast) and `u2netp` (fastest, lightest). Alpha
+  models. `u2net` is the default. The alternatives are `isnet-general-use` (hidden and
+  rejected on cgroup v2 limits of 2560 MiB or less), `silueta` (good edges, fast) and `u2netp` (fastest, lightest). Alpha
   matting and post-processing are on by default and can be turned off per job.
 - **Vectorization** — [vtracer](https://github.com/visioncortex/vtracer) turns a raster
   image into an SVG that scales to a billboard.
@@ -23,6 +23,16 @@ a scalable SVG. The editor works in English, Spanish, French and German.
   Ctrl/⌘ + Enter and cancel with Escape. Switching the language or theme keeps
   the file, current settings and latest result. You can also open the home page
   with `?lang=en`, `?lang=es`, `?lang=fr` or `?lang=de`.
+- **Retouch and export.** Erase or restore details, move around the zoomed
+  image, and undo individual strokes. Export PNG, JPEG or WebP locally in the
+  browser. WebKit uses a lossless WebP fallback when native encoding is missing.
+  Export dimensions are limited to 8192 px per side and 16 megapixels.
+- **Cutout to SVG.** Choose the current PNG as the new vectorizer input.
+  Compact SVG rounds coordinates to two decimal places. Press Run to submit it.
+- **Batch.** Select up to 12 files (100 MB combined). Uploads only begin after
+  confirmation. Jobs run sequentially with the current tool's settings.
+  Cancel individual items, download results separately or save a local ZIP
+  up to 100 MB. Closing the batch discards its temporary results.
 - **Sample.** The landing page compares two bundled WebP assets without a
   processing request. The original headphones image was generated for this
   demo. Pixelforge produced the cutout with ISNet, alpha matting and cleanup.

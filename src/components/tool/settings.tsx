@@ -7,8 +7,8 @@ export type Mode = "removebg" | "vectorize";
 
 /* ── Quitar fondo ──────────────────────────────────────────────────────── */
 export const MODELS = [
-  { id: "isnet-general-use", name: "ISNet", blurb: "isnet", tag: "precise", tone: "accent" },
-  { id: "u2net", name: "U²-Net", blurb: "u2net", tag: "balanced", tone: undefined },
+  { id: "u2net", name: "U²-Net", blurb: "u2net", tag: "balanced", tone: "accent" },
+  { id: "isnet-general-use", name: "ISNet", blurb: "isnet", tag: "precise", tone: undefined },
   { id: "silueta", name: "Silueta", blurb: "silueta", tag: "fast", tone: undefined },
   { id: "u2netp", name: "U²-Net Lite", blurb: "u2netp", tag: "fastest", tone: "ok" },
 ] as const;
@@ -20,7 +20,7 @@ export interface RemoveBgSettings {
   postProcess: boolean;
 }
 
-export const DEFAULT_REMOVEBG: RemoveBgSettings = { model: "isnet-general-use", alphaMatting: true, postProcess: true };
+export const DEFAULT_REMOVEBG: RemoveBgSettings = { model: "u2net", alphaMatting: true, postProcess: true };
 
 /* ── Vectorizar ────────────────────────────────────────────────────────── */
 export interface VectorizeSettings {
@@ -93,13 +93,13 @@ export function summarize(c: Copy, settings: RemoveBgSettings | VectorizeSetting
   return [c[presetOf(settings) ?? "custom"], c[settings.colormode], c[settings.curveMode]].join(" · ");
 }
 
-export function RemoveBgPanel({ value, onChange }: { value: RemoveBgSettings; onChange: (v: RemoveBgSettings) => void }) {
+export function RemoveBgPanel({ value, onChange, limitedModels }: { limitedModels: boolean; value: RemoveBgSettings; onChange: (v: RemoveBgSettings) => void }) {
   const { c } = useCopy();
   return <div className="options">
     <fieldset>
       <legend>{c.model}</legend>
       <div className="model-list" role="radiogroup" aria-label={c.model}>
-        {MODELS.map(m => <Choice key={m.id} checked={value.model === m.id}
+        {MODELS.filter(m => !limitedModels || m.id !== "isnet-general-use").map(m => <Choice key={m.id} checked={value.model === m.id}
           onSelect={() => onChange({ ...value, model: m.id })}
           title={m.name} blurb={c[m.blurb]} tag={c[m.tag]} tagTone={m.tone} />)}
       </div>
@@ -131,6 +131,8 @@ export function VectorizePanel({ value, onChange }: { value: VectorizeSettings; 
           onSelect={() => onChange({ ...value, ...p.values })} title={c[p.id]} blurb={c[`${p.id}Desc`]} />)}
       </div>
     </fieldset>
+    <Switch label={c.compact} hint={c.compactHint} checked={value.pathPrecision <= 2}
+      onChange={on => onChange({ ...value, pathPrecision: on ? 2 : DEFAULT_VECTORIZE.pathPrecision })}/>
     <Disclosure open={tuning} onToggle={() => setTuning(!tuning)} label={c.advanced}>
       <fieldset>
         <legend>{c.layers}</legend>

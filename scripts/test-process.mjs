@@ -46,7 +46,7 @@ console.log("\nEl modelo va por lista blanca");
 // intenta resolverlo y descargarlo. No hay inyección —los argumentos van en
 // array, sin shell— pero un valor cualquiera convertía la petición en trabajo
 // inútil del servidor y un 500.
-// La cadena vacía NO va en esta lista: `formData.get("model") || "isnet-general-use"`
+// La cadena vacía NO va en esta lista: `formData.get("model") || "u2net"`
 // la trata como "usa el de por defecto", que es lo correcto.
 for (const malo of ["../../etc/passwd", "u2net; rm -rf /", "inventado", "u2net\n--alpha-matting"]) {
   check(

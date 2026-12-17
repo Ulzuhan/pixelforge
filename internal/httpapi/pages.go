@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Ulzuhan/pixelforge/internal/page"
+	"github.com/Ulzuhan/pixelforge/internal/queue"
 	"github.com/Ulzuhan/pixelforge/internal/session"
 )
 
@@ -23,6 +24,9 @@ func (s *Server) frame(r *http.Request, account *session.Account, view string, s
 	}
 	if account != nil {
 		set("signed-in", "1")
+		if queue.LimitedForISNet() {
+			set("limited-models", "1")
+		}
 		set("email", account.Email)
 		if account.Name != nil {
 			set("name", *account.Name)
