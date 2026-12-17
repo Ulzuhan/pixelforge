@@ -68,7 +68,7 @@ function Page({ config }: { config: PageConfig }) {
         />
       );
     case "tool":
-      return <Tool />;
+      return <Tool limitedModels={config.limitedModels} />;
     default:
       return <NotFound />;
   }

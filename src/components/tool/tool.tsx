@@ -19,7 +19,7 @@ import {
 import { useJob, useNow } from "./use-job";
 import { ACCEPT, MAX_UPLOAD_BYTES, formatSeconds, imageDims, looksLikeImage } from "./format";
 
-export function Tool() {
+export function Tool({ limitedModels }: { limitedModels: boolean }) {
   const { c, lang, text } = useCopy();
   const [mode, setMode] = useState<Mode>("removebg");
   const [bg, setBg] = useState<RemoveBgSettings>(DEFAULT_REMOVEBG);
@@ -251,7 +251,7 @@ export function Tool() {
         </section>}
         <section className="panel preferences">
           <h2><IconSliders />{c.settings}<span>{mode === "removebg" ? "PNG" : "SVG"}</span></h2>
-          {mode === "removebg" ? <RemoveBgPanel value={bg} onChange={setBg}/> : <VectorizePanel value={vec} onChange={setVec}/>}
+          {mode === "removebg" ? <RemoveBgPanel limitedModels={limitedModels} value={bg} onChange={setBg}/> : <VectorizePanel value={vec} onChange={setVec}/>}
           <div className="run">
             {runButton}
             {hint && <p aria-live="polite">{hint}</p>}

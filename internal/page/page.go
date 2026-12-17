@@ -22,6 +22,7 @@ type Frame struct {
 
 	// Data becomes data-* attributes on the mount element, read by the bundle.
 	// Keys the server sets (empty values are omitted):
+	//   limited-models       "1" when ISNet cannot run within the memory limit
 	//   signed-in            "1" when there is a session
 	//   email, name          the signed-in account (name may be empty)
 	//   account-url          the account page (PIXELFORGE_ACCOUNT_URL)

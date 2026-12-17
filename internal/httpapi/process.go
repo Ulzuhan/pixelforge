@@ -70,7 +70,10 @@ var models = []string{"isnet-general-use", "u2net", "u2netp", "silueta"}
 func removebgOptions(f *upload.Form) ([]string, string) {
 	model, _ := f.Get("model")
 	if model == "" {
-		model = "isnet-general-use"
+		model = "u2net"
+	}
+	if model == "isnet-general-use" && queue.LimitedForISNet() {
+		return nil, "ISNet is unavailable with this memory limit. Select another model."
 	}
 	if !slices.Contains(models, model) {
 		return nil, "Unknown model. Supported: " + strings.Join(models, ", ")

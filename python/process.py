@@ -6,7 +6,7 @@ Modes:
   vectorize — Convert a PNG image to SVG vector
 
 Usage:
-  python process.py removebg <input> <output> [--model isnet-general-use] [--alpha-matting] [--post-process]
+  python process.py removebg <input> <output> [--model u2net] [--alpha-matting] [--post-process]
   python process.py vectorize <input> <output> [--colormode color] [--hierarchical stacked] [--mode polygon]
 """
 
@@ -80,7 +80,13 @@ def cmd_removebg(args: argparse.Namespace) -> None:
     elif input_img.mode != "RGB":
         input_img = input_img.convert("RGB")
 
-    sess = new_session(args.model)
+    # One image per process. Keeping CPU allocations for a second inference
+    # raises the peak during matting without any reuse on the next request.
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    if args.model == "u2net":
+        options.enable_cpu_mem_arena = False
+    sess = new_session(args.model, sess_opts=options)
 
     kwargs = {"session": sess}
 
@@ -127,7 +133,7 @@ def cmd_vectorize(args: argparse.Namespace) -> None:
     max_dim = 2048
     if max(input_img.size) > max_dim:
         ratio = max_dim / max(input_img.size)
-        new_size = (int(input_img.width * ratio), int(input_img.height * ratio))
+        new_size = (max(1, int(input_img.width * ratio)), max(1, int(input_img.height * ratio)))
         input_img = input_img.resize(new_size, Image.LANCZOS)
         # PNG no admite CMYK: un JPEG o un TIFF de imprenta reventaba aquí con
         # "OSError: cannot write mode CMYK as PNG", y el usuario solo veía un
@@ -181,8 +187,8 @@ def main() -> None:
     rb.add_argument("input", help="Input image path")
     rb.add_argument("output", help="Output PNG path")
     rb.add_argument(
-        "--model", default="isnet-general-use",
-        help="rembg model: isnet-general-use (default), u2net, u2netp, silueta"
+        "--model", default="u2net",
+        help="rembg model: u2net (default), isnet-general-use, u2netp, silueta"
     )
     rb.add_argument(
         "--alpha-matting", action="store_true",

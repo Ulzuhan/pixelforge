@@ -11,8 +11,8 @@ a scalable SVG. The editor works in English, Spanish, French and German.
 ![Interactive comparison of the original photo and the transparent cutout](assets/screenshot.jpg)
 
 - **Background removal** — [rembg](https://github.com/danielgatis/rembg), with four
-  models to pick from: `isnet-general-use` (the default, most precise), `u2net` (best
-  all-round), `silueta` (good edges, fast) and `u2netp` (fastest, lightest). Alpha
+  models. `u2net` is the default. The alternatives are `isnet-general-use` (hidden and
+  rejected on cgroup v2 limits of 2560 MiB or less), `silueta` (good edges, fast) and `u2netp` (fastest, lightest). Alpha
   matting and post-processing are on by default and can be turned off per job.
 - **Vectorization** — [vtracer](https://github.com/visioncortex/vtracer) turns a raster
   image into an SVG that scales to a billboard.

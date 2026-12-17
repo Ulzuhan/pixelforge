@@ -25,6 +25,7 @@ export interface PageConfig {
   /** The provider's session probe; landing only, and only with OIDC configured. */
   accountSessionUrl: string | null;
   /** KAICORP_FOOTER_LINKS: the app switcher and the footer's links. */
+  limitedModels: boolean;
   footerLinks: boolean;
   /** `?error=signin`: the last sign-in failed. */
   signinError: boolean;
@@ -59,6 +60,7 @@ export function readPageConfig(root: HTMLElement): PageConfig {
     accountUrl: link(d.accountUrl),
     enrollUrl: link(d.enrollUrl),
     accountSessionUrl: link(d.accountSessionUrl),
+    limitedModels: d.limitedModels === "1",
     footerLinks: d.footerLinks === "1",
     signinError: Boolean(d.error),
     signedOut: d.signedOut === "1",
