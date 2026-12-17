@@ -59,7 +59,7 @@ export interface RunArgs {
   settings: RemoveBgSettings | VectorizeSettings;
 }
 
-function describe(status: number, retryAfter: string | null): JobError {
+export function describe(status: number, retryAfter: string | null): JobError {
   const seconds = Number(retryAfter);
   const retryAt = Number.isFinite(seconds) && seconds > 0 ? Date.now() + seconds * 1000 : undefined;
   switch (status) {
@@ -175,8 +175,15 @@ export function useJob() {
     setState(IDLE);
   }, [previousUrl]);
 
+  const refine = useCallback((blob: Blob) => {
+    if (!state.result || state.result.kind !== "png" || xhrRef.current) return;
+    const url = URL.createObjectURL(blob);
+    URL.revokeObjectURL(state.result.url);
+    setState({ ...state, result: { ...state.result, blob, bytes: blob.size, url } });
+  }, [state]);
+
   const busy = state.status === "uploading" || state.status === "processing";
-  return { ...state, busy, isRunning, run, cancel, clear };
+  return { ...state, busy, isRunning, run, cancel, clear, refine };
 }
 
 /* ── Un reloj que sólo corre mientras alguien lo mira ──────────────────── */

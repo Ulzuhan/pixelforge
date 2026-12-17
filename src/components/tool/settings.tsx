@@ -131,6 +131,8 @@ export function VectorizePanel({ value, onChange }: { value: VectorizeSettings; 
           onSelect={() => onChange({ ...value, ...p.values })} title={c[p.id]} blurb={c[`${p.id}Desc`]} />)}
       </div>
     </fieldset>
+    <Switch label={c.compact} hint={c.compactHint} checked={value.pathPrecision <= 2}
+      onChange={on => onChange({ ...value, pathPrecision: on ? 2 : DEFAULT_VECTORIZE.pathPrecision })}/>
     <Disclosure open={tuning} onToggle={() => setTuning(!tuning)} label={c.advanced}>
       <fieldset>
         <legend>{c.layers}</legend>

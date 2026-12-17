@@ -1,0 +1,87 @@
+.editor-head .batch-launch {margin-inline-start:auto}
+.studio-tools,.brush-tools,.studio footer,.batch-heading,.batch-meter,.batch li {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.studio-tools {margin:12px 0; gap:8px}
+.studio-tools .btn:first-child {color:var(--accent); background:var(--accent-soft)}
+body:has(dialog.studio[open]) {overflow:hidden}
+dialog.studio {
+  width:min(940px,96vw); max-width:96vw; max-height:94dvh; margin:auto;
+  padding:0; color:var(--ink); background:var(--surface); border:1px solid var(--line-2);
+  border-radius:var(--radius-xl); box-shadow:0 30px 120px #0006; overscroll-behavior:contain;
+}
+.studio::backdrop {background:#050812ad; backdrop-filter:blur(5px)}
+.studio header,.studio footer {display:flex; align-items:center; padding:16px 22px; gap:10px; background:var(--surface)}
+.studio header {justify-content:space-between; border-bottom:1px solid var(--line)}
+.studio h2 {font-size:1.38rem; line-height:1.12; font-weight:700; letter-spacing:-.03em}
+.studio footer {border-top:1px solid var(--line); position:sticky; bottom:0; z-index:2}
+.studio .studio-primary {margin-left:auto}
+.studio small,.batch p,.brush-tools label,.export-controls label {color:var(--ink-2); line-height:1.4}
+.studio label {font-size:.94rem; font-weight:600}
+.studio small {font-size:.9rem; display:block}
+.studio input,.batch progress {accent-color:var(--accent)}
+.studio input[type=range] {height:26px; vertical-align:middle; cursor:pointer}
+.studio [role=alert] {color:var(--danger); padding:12px 18px}
+.studio .brush-tools {padding:14px 22px; justify-content:space-between}
+.brush-tools label {display:flex; align-items:center; gap:8px}
+.brush-tools input {width:96px; min-width:40px}
+.brush-box,.export-preview {
+  background:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 1.25px) 0 0/16px 16px,var(--bg);
+  display:flex; min-width:0; align-items:safe center; justify-content:safe center;
+}
+.brush-box {height:min(58dvh,610px); overflow:auto; overscroll-behavior:contain}
+.brush-layer {position:relative; flex:none; overflow:hidden}
+.brush-layer canvas {width:100%; height:auto; max-width:none; touch-action:none; cursor:crosshair}
+.brush-layer canvas[data-pan=true] {cursor:grab}
+.brush-layer canvas[data-pan=true]:active {cursor:grabbing}
+.brush-layer canvas[data-pan=true]+span {visibility:hidden}
+.brush-layer span {display:none; position:absolute; transform:translate(-50%,-50%); border-radius:50%; border:1.5px solid white; box-shadow:0 0 0 1px #000a; pointer-events:none}
+.export-grid {display:grid; grid-template-columns:1fr minmax(310px,36%)}
+.export-preview {padding:16px}
+.export-preview img {display:block; width:auto; height:auto; max-width:100%; max-height:50dvh; box-shadow:var(--shadow-1)}
+.export-controls {display:grid; align-content:start; gap:14px; padding:22px; border-left:1px solid var(--line)}
+.export-controls input[type=range] {display:block; width:100%}
+.export-controls input[type=checkbox] {vertical-align:middle; margin-right:3px; width:17px; height:17px}
+.size-grid {display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.size-grid input {display:block; min-width:0; width:100%; margin-top:5px; border:1px solid var(--line-2); padding:7px 10px; border-radius:8px; background:var(--bg); color:var(--ink); font-variant-numeric:tabular-nums}
+.color-line {display:flex; align-items:center; gap:12px}
+.color-line input {width:44px; height:32px; cursor:pointer}
+.studio:has(.batch) {width:min(680px,96vw)}
+.batch {padding:20px 22px; display:grid; gap:14px}
+.batch p {font-size:.95rem}
+.batch-heading,.batch-meter {justify-content:space-between}
+.batch-heading strong {font-size:1.1rem}
+.batch ol {display:grid; gap:7px}
+.batch li {flex-wrap:nowrap; padding:10px 12px; background:var(--bg-2); border:1px solid var(--line); border-radius:var(--radius)}
+.batch li b {color:var(--ink-3); font-variant-numeric:tabular-nums; font-size:.85rem}
+.batch li div {flex:1; min-width:0}
+.batch li strong {display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.batch [data-state=ready] {color:var(--ok)}
+.batch [data-state=working] {color:var(--accent)}
+.batch [data-state=failed] {color:var(--warn)}
+.batch-meter progress {height:7px; flex:1; border:0; border-radius:9px; overflow:hidden; appearance:none; background:var(--line)}
+.batch-meter progress::-webkit-progress-bar {background:var(--line)}
+.batch-meter progress::-webkit-progress-value {background:var(--ok)}
+.batch-meter progress::-moz-progress-bar {background:var(--ok)}
+.batch-meter {font-size:.95rem}
+@media (max-width:840px) {
+  .editor-head .seg-mode {order:3; width:100%}
+  .brush-tools label {flex:1 1 220px}
+  .brush-tools input {flex:1}
+  .brush-box {height:48dvh}
+}
+@media (max-width:700px) {
+  .editor-head .batch-launch {margin-left:0}
+  .editor-head h1 {font-size:clamp(1.27rem,5.3vw,1.9rem)}
+  .export-grid {grid-template-columns:minmax(0,1fr)}
+  .export-preview {height:26dvh}
+  .export-preview img {max-height:100%}
+  .export-controls,.batch,.studio .brush-tools,.studio header,.studio footer {padding:12px; gap:9px}
+  .brush-tools .seg {width:100%;grid-auto-columns:auto}
+  .brush-tools label {flex-basis:100%}
+  .studio footer .btn {flex:1 1 auto}
+  .studio-tools .btn {flex:1 1 auto}
+  .studio-tools {gap:5px}
+  .studio .btn {white-space:normal; line-height:1.12}
+  .studio footer strong {font-size:.94rem}
+  .studio .seg button {font-size:.9rem; padding:6px}
+  .batch li {padding:8px; gap:6px}
+}

@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Kbd, Segmented } from "../ui";
 import { IconAlert, IconBezier, IconScissors, IconShield, IconSliders, IconUpload } from "../icons";
 import { Canvas, type Backdrop, type LoadedImage, type View } from "./canvas";
+import { Brush } from "./brush";
+import { ExportImage } from "./export";
+import { Batch } from "./batch";
+import "./studio.css";
 import { Dropzone } from "./dropzone";
 import { ResultCard } from "./result";
 import {
@@ -27,12 +31,14 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
   const [input, setInput] = useState<LoadedImage | null>(null);
   const [view, setView] = useState<View>("compare");
   const [backdrop, setBackdrop] = useState<Backdrop>({ kind: "checker", color: "#ff9a3c" });
+  const [studio, setStudio] = useState<"brush" | "export" | File[] | null>(null);
+  const close = () => setStudio(null);
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<keyof Copy | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const { status, progress, startedAt, result, error, busy, isRunning, run, cancel, clear } = useJob();
+  const { status, progress, startedAt, result, error, busy, isRunning, run, cancel, clear, refine } = useJob();
   const now = useNow(busy || Boolean(error?.retryAt));
   const retryIn = error?.retryAt ? Math.max(0, Math.ceil((error.retryAt - now) / 1000)) : 0;
   const workspace = useRef<HTMLDivElement>(null);
@@ -48,7 +54,7 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
 
   const latest = useRef(0);
   const loadFile = useCallback(
-    async (file: File) => {
+    async (file: File, nextMode?: Mode) => {
       if (isRunning()) {
         notify("jobInProgress");
         return;
@@ -75,10 +81,19 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
       if (inputUrl) URL.revokeObjectURL(inputUrl);
       clear();
       setView("compare");
+      if (nextMode) setMode(nextMode);
       setInput(loaded);
     },
     [inputUrl, clear, notify, isRunning]
   );
+
+  const chooseFiles = useCallback((files: File[]) => {
+    if (isRunning()) return notify("jobInProgress");
+    if (files.length > 1) {
+      latest.current++;
+      setStudio(files);
+    } else if (files[0]) void loadFile(files[0]);
+  }, [isRunning, loadFile, notify]);
 
   const runJob = useCallback(() => {
     if (!input || locked || isRunning()) return;
@@ -139,10 +154,8 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      if (isRunning()) {
-        notify("jobInProgress");
-        return;
-      }
+      if (studio) return;
+      if (isRunning()) { notify("jobInProgress"); return; }
       depth++;
       setDragging(true);
     };
@@ -159,16 +172,17 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) void loadFile(file);
+      if (!studio) chooseFiles(Array.from(e.dataTransfer?.files ?? []));
     };
     const paste = (e: ClipboardEvent) => {
+      if (studio) return;
       const file = Array.from(e.clipboardData?.files ?? []).find(looksLikeImage);
       if (!file) return;
       e.preventDefault();
       void loadFile(file);
     };
     const key = (e: KeyboardEvent) => {
+      if (studio) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         runJob();
@@ -190,7 +204,7 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
       window.removeEventListener("paste", paste);
       window.removeEventListener("keydown", key);
     };
-  }, [loadFile, runJob, cancel, busy, isRunning, notify]);
+  }, [studio, chooseFiles, loadFile, runJob, cancel, busy, isRunning, notify]);
 
   const stale = Boolean(result && JSON.stringify(result.settings) !== JSON.stringify(mode === "removebg" ? bg : vec));
   const elapsedMs = busy && startedAt ? Math.max(0, now - startedAt) : 0;
@@ -219,6 +233,10 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
     </div></div>}
     <div className="editor-head">
       <h1>{c.editor}</h1>
+      <Button size="sm" className="batch-launch" disabled={busy} onClick={() => {latest.current++;setStudio([]);}}>
+        <svg aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="14" rx="3"/><path d="M3 8v10a3 3 0 0 0 3 3h10"/></svg>
+        {c.batch}
+      </Button>
       <Segmented size="lg" disabled={busy} label={c.mode} value={mode} onChange={switchMode} options={[
         { value: "removebg", label: c.removebg, icon: <IconScissors /> },
         { value: "vectorize", label: c.vectorize, icon: <IconBezier /> },
@@ -231,6 +249,16 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
             mode={mode} view={view} onView={setView} backdrop={backdrop} onBackdrop={setBackdrop}
             onReplace={openPicker} onClear={clearAll} onCancel={cancel} />
         ) : <Dropzone onOpen={openPicker} onSample={openSample} active={dragging}/>}
+        {input && !busy && <div className="studio-tools">
+          {result?.kind === "png" && input.previewable && <Button size="sm" onClick={()=>{latest.current++; setStudio("brush");}}>
+            <svg aria-hidden="true" width="17" height="17" stroke="currentColor" strokeWidth="1.8" fill="none" viewBox="0 0 24 24"><path d="M8 14 18 3q3-2 3 2L11 17M8 14c-6-1-2 4-6 7 5 1 10 0 9-4Z"/></svg>
+            {c.refine}
+          </Button>}
+          {((!result && input.previewable) || result?.kind === "png") && <Button size="sm" onClick={()=>{latest.current++; setStudio("export");}}>{c.exportAs}</Button>}
+          {result?.kind === "png" && <Button size="sm" icon={<IconBezier/>} onClick={()=>{
+            void loadFile(new File([result.blob], result.filename, {type:"image/png"}), "vectorize");
+          }}>{c.traceCutout}</Button>}
+        </div>}
         <div className="workspace-note">
           <span><IconShield size={17}/>{c.localHint}</span>
           <span><Kbd>⌘ / Ctrl</Kbd> <Kbd>↵</Kbd> {c.run}</span>
@@ -265,10 +293,16 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
           {c.download} {result.kind.toUpperCase()}
         </a> : runButton}
     </div>}
-    <input ref={fileInput} type="file" accept={ACCEPT} disabled={busy} className="hidden"
+    {studio === "brush" && input && result && <Brush source={input.url} cutout={result.url}
+      close={close} apply={blob=>{refine(blob);setView("after");close();}}/>}
+    {studio === "export" && input && <ExportImage url={result?.url ?? input.url}
+      name={result?.filename ?? input.file.name} width={result?.width ?? input.width ?? 1}
+      height={result?.height ?? input.height ?? 1} backdrop={backdrop} close={close}/>}
+    {Array.isArray(studio) && <Batch files={studio} mode={mode} settings={mode === "removebg" ? bg : vec}
+      fields={toFormFields(mode,bg,vec)} close={close}/>}
+    <input multiple ref={fileInput} type="file" accept={ACCEPT} disabled={busy} className="hidden"
       onChange={e => {
-        const file = e.target.files?.[0];
-        if (file) void loadFile(file);
+        chooseFiles(Array.from(e.target.files ?? []));
         e.target.value = "";
       }} />
     {toast && (toast !== "jobInProgress" || busy) && <div className="toast" role="status">{c[toast]}</div>}
