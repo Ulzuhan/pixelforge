@@ -2,6 +2,17 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.12.0 — 2026-12-17
+
+- Rotate jobs between accounts, keeping submission order within each account.
+  By default at most six of the twelve waiting places belong to one account.
+- Show upload, queue and processing phases in English, Spanish, French and
+  German. A private status check uses a short-lived, account-scoped job ID.
+- Retry an interrupted image or resume pending files without resending completed
+  ones. Keep successful downloads available and respect server retry delays.
+- Allow separate time for upload, queueing and processing. Report queue and
+  worker durations on successful responses. Keep worker and memory limits intact.
+
 ## 0.11.0 — 2026-12-17
 
 - Use U²-Net by default and skip ISNet on hosts with a cgroup v2 limit of
