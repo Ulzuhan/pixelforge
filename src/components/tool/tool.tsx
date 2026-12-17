@@ -32,7 +32,7 @@ export function Tool() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const { status, progress, startedAt, result, error, busy, run, cancel, clear } = useJob();
+  const { status, progress, startedAt, result, error, busy, isRunning, run, cancel, clear } = useJob();
   const now = useNow(busy || Boolean(error?.retryAt));
   const retryIn = error?.retryAt ? Math.max(0, Math.ceil((error.retryAt - now) / 1000)) : 0;
   const workspace = useRef<HTMLDivElement>(null);
@@ -49,6 +49,10 @@ export function Tool() {
   const latest = useRef(0);
   const loadFile = useCallback(
     async (file: File) => {
+      if (isRunning()) {
+        notify("jobInProgress");
+        return;
+      }
       if (!looksLikeImage(file)) {
         notify("invalid");
         return;
@@ -73,11 +77,15 @@ export function Tool() {
       setView("compare");
       setInput(loaded);
     },
-    [inputUrl, clear, notify]
+    [inputUrl, clear, notify, isRunning]
   );
 
   const runJob = useCallback(() => {
-    if (!input || locked) return;
+    if (!input || locked || isRunning()) return;
+    // A different file may still be decoding when the user starts this job.
+    latest.current++;
+    setToast(null);
+    setDragging(false);
     workspace.current?.scrollIntoView({ block: "nearest" });
     setView("compare");
     run({
@@ -86,25 +94,26 @@ export function Tool() {
       fields: toFormFields(mode, bg, vec),
       settings: mode === "removebg" ? bg : vec,
     });
-  }, [input, locked, run, mode, bg, vec]);
+  }, [input, locked, isRunning, run, mode, bg, vec]);
 
   const switchMode = useCallback(
     (next: Mode) => {
-      if (next === mode) return;
+      if (next === mode || isRunning()) return;
       clear();
       setView("compare");
       setMode(next);
     },
-    [mode, clear]
+    [mode, clear, isRunning]
   );
 
   const clearAll = useCallback(() => {
+    if (isRunning()) return;
     latest.current++;
     clear();
     if (inputUrl) URL.revokeObjectURL(inputUrl);
     setInput(null);
     if (fileInput.current) fileInput.current.value = "";
-  }, [clear, inputUrl]);
+  }, [clear, inputUrl, isRunning]);
 
   const openPicker = useCallback(() => fileInput.current?.click(), []);
 
@@ -130,6 +139,10 @@ export function Tool() {
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
+      if (isRunning()) {
+        notify("jobInProgress");
+        return;
+      }
       depth++;
       setDragging(true);
     };
@@ -177,7 +190,7 @@ export function Tool() {
       window.removeEventListener("paste", paste);
       window.removeEventListener("keydown", key);
     };
-  }, [loadFile, runJob, cancel, busy]);
+  }, [loadFile, runJob, cancel, busy, isRunning, notify]);
 
   const stale = Boolean(result && JSON.stringify(result.settings) !== JSON.stringify(mode === "removebg" ? bg : vec));
   const elapsedMs = busy && startedAt ? Math.max(0, now - startedAt) : 0;
@@ -201,12 +214,12 @@ export function Tool() {
     loading={busy} onClick={runJob} icon={icon}>{action}</Button>;
 
   return <main className="wrap editor">
-    {dragging && <div className="drop-overlay" aria-hidden><div>
+    {dragging && !busy && <div className="drop-overlay" aria-hidden><div>
       <IconUpload size={38} className="mx-auto text-accent"/><strong>{c.drop}</strong><p>{c.formats}</p>
     </div></div>}
     <div className="editor-head">
       <h1>{c.editor}</h1>
-      <Segmented size="lg" label={c.mode} value={mode} onChange={switchMode} options={[
+      <Segmented size="lg" disabled={busy} label={c.mode} value={mode} onChange={switchMode} options={[
         { value: "removebg", label: c.removebg, icon: <IconScissors /> },
         { value: "vectorize", label: c.vectorize, icon: <IconBezier /> },
       ]} />
@@ -252,12 +265,12 @@ export function Tool() {
           {c.download} {result.kind.toUpperCase()}
         </a> : runButton}
     </div>}
-    <input ref={fileInput} type="file" accept={ACCEPT} className="hidden"
+    <input ref={fileInput} type="file" accept={ACCEPT} disabled={busy} className="hidden"
       onChange={e => {
         const file = e.target.files?.[0];
         if (file) void loadFile(file);
         e.target.value = "";
       }} />
-    {toast && <div className="toast" role="status">{c[toast]}</div>}
+    {toast && (toast !== "jobInProgress" || busy) && <div className="toast" role="status">{c[toast]}</div>}
   </main>;
 }

@@ -62,6 +62,7 @@
   "tracing": "Kurven werden gezeichnet",
   "tracingHint": "Große Bilder werden an der längsten Seite auf 2048 px verkleinert.",
   "cancel": "Abbrechen",
+  "jobInProgress": "Dein Bild wird noch verarbeitet. Warte, bis es fertig ist, oder wähle „Abbrechen“, bevor du ein anderes Bild öffnest.",
   "again": "Erneut starten",
   "update": "Änderungen anwenden",
   "stale": "Das Ergebnis zeigt die vorherigen Einstellungen.",
