@@ -2,6 +2,13 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.10.3 — 2026-12-17
+
+- Keep the active image and its job when another image is pasted or dropped.
+  Wait for completion or use Cancel or Escape to stop a job explicitly.
+- Block accidental mode switches and duplicate starts while processing.
+  Explain blocked replacements in English, Spanish, French and German.
+
 ## 0.10.2 — 2026-12-16
 
 - Open the StatusDrop dashboard from the app switcher. Keep System status on
