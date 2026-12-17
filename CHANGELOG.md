@@ -2,6 +2,18 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.11.0 — 2026-12-17
+
+- Use U²-Net by default and skip ISNet on hosts with a cgroup v2 limit of
+  2560 MiB or less.
+- Erase or restore details with a brush, zoom, pan, undo and redo.
+- Preview file sizes and export PNG, JPEG or WebP in the browser with
+  configurable dimensions, margins and background.
+- Trace the current cutout as an SVG and optionally round coordinates
+  to two decimal places.
+- Process up to 12 images per batch, one at a time, with separate cancellation,
+  individual downloads and a ZIP archive. Available in all four languages.
+
 ## 0.10.3 — 2026-12-17
 
 - Keep the active image and its job when another image is pasted or dropped.
