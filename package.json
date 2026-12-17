@@ -1,6 +1,6 @@
 {
   "name": "pixelforge",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Background removal and image vectorisation on your own hardware: rembg and vtracer behind a Go server and a React front, with strict limits on every job.",
   "license": "MIT",
   "author": "Ulzuhan",
