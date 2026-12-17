@@ -3,12 +3,13 @@ import { useCopy, type Copy } from "@/app/i18n";
 import { Button } from "../ui";
 import { IconDownload, IconUpload } from "../icons";
 import { Studio } from "./studio";
-import { describe, type RunArgs } from "./use-job";
+import { requestImage, type Phase } from "./request";
+import { useNow, type RunArgs } from "./use-job";
 import { ACCEPT, baseName, formatBytes, looksLikeImage, MAX_UPLOAD_BYTES } from "./format";
 import { summarize } from "./settings";
 
 type Item = { file: File; status: "pending" | "working" | "cancelled" | "ready" | "failed";
-  error?: keyof Copy; data?: Blob; href?: string; name?: string };
+  phase?: Phase; progress?: number; retryable?: boolean; error?: keyof Copy; data?: Blob; href?: string; name?: string };
 const maxFiles = 12;
 const maxBytes = 100 * 1024 * 1024;
 function prepare(files: File[]): Item[] {
@@ -18,18 +19,27 @@ function prepare(files: File[]): Item[] {
 const fits = (files: File[]) => files.length<=maxFiles && files.reduce((n,f)=>n+f.size,0)<=maxBytes;
 
 export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"file"> & { files: File[]; close: () => void }) {
-  const { c, lang } = useCopy();
+  const { c, lang, text } = useCopy();
   const picker = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>(()=>prepare(fits(files)?files:[]));
   const [message,setMessage] = useState<keyof Copy | null>(()=>fits(files)?null:"batchLimit");
+  const [retryAt,setRetryAt] = useState(0);
+  const now = useNow(retryAt > 0);
+  const remaining = retryAt && now ? Math.max(0,Math.ceil((retryAt - now) / 1000)) : 0;
   const [running,setRunning] = useState(false);
   const [packing,setPacking] = useState(false);
+  useEffect(()=>{
+    if (!retryAt) return;
+    const timer = setTimeout(()=>setRetryAt(0),Math.max(0,retryAt-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[retryAt]);
   const skipped = useRef(new Set<number>());
   const current = useRef<{ i:number; ac:AbortController } | null>(null);
   const stopped = useRef(false);
   const urls = useRef(new Set<string>());
   const names = useRef(new Set<string>());
   const done=items.filter(x=>x.status==="ready");
+  const resume=items.some(x=>x.status==="ready" || x.status==="failed" && x.retryable);
   const waiting=items.some(x=>x.status==="pending");
   const zipOK=done.reduce((n,x)=>n+(x.data?.size||0),0)<=maxBytes;
   useEffect(()=>{
@@ -65,57 +75,55 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
     if(current.current?.i===i) current.current.ac.abort();
     patch(i,{status:"cancelled"});
   }
-  async function run() {
-    if (running || current.current || !waiting) return;
+  async function run(only?: number) {
+    if (running || packing || current.current || !!retryAt || !zipOK) return;
     setRunning(true);
     setMessage(null);
     skipped.current.clear();
     stopped.current=false;
     let bytes=done.reduce((n,x)=>n+(x.data?.size||0),0);
     try {
-      for(const [i,item] of items.entries()) {
-        if(stopped.current || bytes>maxBytes) break;
-        if(item.status!=="pending" || skipped.current.has(i)) continue;
+      for (const [i,item] of items.entries()) {
+        if (stopped.current || bytes>maxBytes) break;
+        if (skipped.current.has(i)) continue;
+        if (only === undefined ? item.status !== "pending"
+          : i !== only || !(item.status === "failed" && item.retryable)) continue;
+
         const ac=new AbortController();
         current.current={i,ac};
-        const timer=setTimeout(()=>ac.abort(),190000);
-        patch(i,{status:"working"});
-        try {
-          const data=new FormData();
-          data.append("file",item.file);
-          for(const [key,value] of Object.entries(fields)) data.set(key,value);
-          const response=await fetch("/api/"+mode,{method:"POST",body:data,signal:ac.signal,redirect:"error"});
-          if(!response.ok) {
-            const error=describe(response.status,response.headers.get("Retry-After"));
-            patch(i,{status:"failed",error:error.message});
-            if([401,403,429,503].includes(response.status)) { setMessage(error.message); break; }
-            continue;
-          }
-          const blob=await response.blob();
-          if(ac.signal.aborted) throw new Error();
-          const png=mode==="removebg";
-          if(blob.type.split(";")[0]!==(png?"image/png":"image/svg+xml") || !blob.size) {
-            patch(i,{status:"failed",error:"unreadable"}); continue;
-          }
-          // Numbering also disambiguates duplicate filenames in a ZIP.
-          const stem=Array.from(baseName(item.file.name).replace(/[^\p{L}\p{N} _-]/gu,"_")).slice(0,48).join("");
-          let number=i+1;
-          const suffix="-"+stem+(png?"-nobg.png":".svg");
-          while(names.current.has(String(number).padStart(2,"0")+suffix)) number++;
-          const name=String(number).padStart(2,"0")+suffix;
-          names.current.add(name);
-          const href=URL.createObjectURL(blob);
-          urls.current.add(href);
-          bytes+=blob.size;
-          patch(i,{status:"ready",data:blob,name,href});
-        } catch {
-          if(!skipped.current.has(i) && !stopped.current) {
-            patch(i,{status:"failed",error:ac.signal.aborted?"timeout":"offline"});
-            if(!ac.signal.aborted) {setMessage("offline");break;}
-          }
-        } finally {clearTimeout(timer);current.current=null;}
+        patch(i,{status:"working",phase:"uploading",progress:0,error:undefined,retryable:false});
+        const result=await requestImage(item.file,mode,fields,ac.signal,(phase,progress)=>{
+          if (current.current?.ac===ac && !ac.signal.aborted) patch(i,{phase,progress});
+        });
+        current.current=null;
+        if (stopped.current || skipped.current.has(i) || "cancelled" in result) continue;
+        if ("error" in result) {
+          const {message,status,retryAt}=result.error;
+          const retryable=!status || status===401 || status===429 || status>=500;
+          patch(i,{status:"failed",error:message,retryable});
+          if (retryAt) setRetryAt(retryAt);
+          if (message==="offline" || status===401 || status===403 || status===429 || status===503) break;
+          continue;
+        }
+
+        const {blob}=result;
+        const stem=Array.from(baseName(item.file.name).replace(/[^\p{L}\p{N} _-]/gu,"_")).slice(0,48).join("");
+        let number=i+1;
+        const suffix="-"+stem+(mode==="removebg"?"-nobg.png":".svg");
+        while(names.current.has(String(number).padStart(2,"0")+suffix)) number++;
+        const name=String(number).padStart(2,"0")+suffix;
+        names.current.add(name);
+        const href=URL.createObjectURL(blob);
+        urls.current.add(href);
+        bytes+=blob.size;
+        patch(i,{status:"ready",data:blob,name,href});
       }
-    } finally {setRunning(false);}
+    } finally {current.current=null;setRunning(false);}
+  }
+  function label(x:Item) {
+    if (x.status !== "working" || !x.phase) return c[x.error??x.status];
+    if (x.phase==="uploading") return c.uploading;
+    return x.phase==="processing" ? c.working : c[x.phase];
   }
   async function download() {
     setPacking(true);
@@ -141,7 +149,16 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
         {items.map((x,i)=><li key={i}>
           <b>{String(i+1).padStart(2,"0")}</b>
           <div><strong title={x.file.name}>{x.file.name}</strong>
-            <small data-state={x.status}>{formatBytes(x.file.size,lang)} · {c[x.error??x.status]}</small></div>
+            <small data-state={x.status} data-phase={x.status==="working" ? x.phase : undefined}>
+              {formatBytes(x.file.size,lang)} · <span role="status">{label(x)}</span>
+              {x.status==="working" && x.phase==="uploading" && <span aria-hidden> {Math.round((x.progress??0)*100)}%</span>}
+            </small>
+            {x.status==="failed" && x.retryable && <div className="batch-recovery">
+              {x.error==="expired" && <a href="/api/auth/login" target="_blank" rel="noopener">{text("loginLabel")} ↗</a>}
+              <Button variant="ghost" size="sm" disabled={running||packing||!!retryAt||!zipOK}
+                aria-label={c.retry+" · "+x.file.name} onClick={()=>void run(i)}>{c.retry}</Button>
+            </div>}
+          </div>
           {x.href && !zipOK && <Button size="sm" variant="ghost" disabled={running||packing} onClick={()=>remove(i)}>{c.clear}</Button>}
           {x.href ? <a className="btn btn-secondary btn-sm" href={x.href} download={x.name} aria-label={c.download+" "+x.name}><IconDownload/></a>
             : x.status==="pending" || x.status==="working" ?
@@ -152,13 +169,14 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
       {items.length>0 && <div className="batch-meter" aria-live="polite">
         <progress aria-label={c.complete} value={done.length} max={items.length}/><span>{done.length} / {items.length} · {c.complete}</span>
       </div>}
+      {remaining>0 && <p className="batch-delay">{c.retryIn} {remaining} s</p>}
       {(!zipOK||message) && <p role="alert">{!zipOK?c.zipError:message&&c[message]}</p>}
     </div>
     <footer>
       {running ? <Button variant="danger" onClick={()=>{
         stopped.current=true;items.forEach((x,i)=>{if(x.status==="working"||x.status==="pending") cancel(i);});
       }}>{c.stopBatch}</Button> :
-        waiting && <Button variant="primary" disabled={packing||!zipOK} onClick={run}>{c.startBatch}</Button>}
+        waiting && <Button variant="primary" disabled={packing||!zipOK||!!retryAt} onClick={()=>void run()}>{resume?c.resumeBatch:c.startBatch}</Button>}
       {!!done.length && <Button variant={waiting?"secondary":"primary"} className="studio-primary" icon={<IconDownload/>}
         disabled={running||!zipOK} loading={packing} onClick={download}>{c.download} ZIP</Button>}
     </footer>

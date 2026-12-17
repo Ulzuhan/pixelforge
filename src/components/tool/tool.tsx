@@ -219,7 +219,7 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
     } catch { notify("sampleFail"); }
   }
 
-  const action = busy ? status === "uploading" ? c.uploading : c.working
+  const action = busy ? status === "uploading" ? c.uploading : status === "queued" ? c.queued : status === "submitted" ? c.submitted : c.working
     : result ? stale ? c.update : c.again : c[mode];
   const hint = !input ? c.startHint : busy ? formatSeconds(elapsedMs, lang) + " · Esc"
     : stale ? c.stale : null;
@@ -260,8 +260,8 @@ export function Tool({ limitedModels }: { limitedModels: boolean }) {
           }}>{c.traceCutout}</Button>}
         </div>}
         <div className="workspace-note">
-          <span><IconShield size={17}/>{c.localHint}</span>
-          <span><Kbd>⌘ / Ctrl</Kbd> <Kbd>↵</Kbd> {c.run}</span>
+          <span><IconShield size={17}/>{busy || result ? c.tempDesc : c.localHint}</span>
+          {!busy && <span><Kbd>⌘ / Ctrl</Kbd> <Kbd>↵</Kbd> {c.run}</span>}
         </div>
       </div>
       <aside className="rail" aria-label={c.settings}>

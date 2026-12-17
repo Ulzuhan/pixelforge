@@ -47,7 +47,7 @@ type OIDC struct {
 	RedirectURI    string
 }
 
-// Queue is the shared FIFO of src/lib/turnos.ts.
+// Queue limits shared worker slots and per-account turns.
 type Queue struct {
 	MaxJobs  int           // PIXELFORGE_MAX_JOBS, 1..16, default 1
 	MaxQueue int           // PIXELFORGE_MAX_QUEUE, 1..100, default 12

@@ -11,7 +11,7 @@ import { useCopy } from "@/app/i18n";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { Button, Segmented } from "../ui";
 import { IconArrowsH, IconImage, IconRefresh, IconX } from "../icons";
-import type { JobResult, JobStatus } from "./use-job";
+import { isBusy, type JobResult, type JobStatus } from "./use-job";
 import type { Mode } from "./settings";
 import { formatBytes, formatDims, formatSeconds } from "./format";
 
@@ -79,7 +79,7 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
   const dragging = useRef(false);
   const colorInput = useRef<HTMLInputElement>(null);
 
-  const busy = status === "uploading" || status === "processing";
+  const busy = isBusy(status);
   const hasResult = Boolean(result);
   // Sin vista previa del original no hay nada que comparar: se enseña el resultado.
   const effectiveView: View = !input.previewable && hasResult ? "after" : hasResult ? view : "before";
@@ -134,6 +134,8 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
 
   const phase = status === "uploading"
     ? { title: c.uploading + " " + Math.round(progress * 100) + "%", hint: c.sending }
+    : status === "submitted" ? { title: c.submitted, hint: c.submittedHint }
+    : status === "queued" ? { title: c.queued, hint: c.queueHint }
     : mode === "removebg" ? { title: c.cutting, hint: c.cuttingHint } : { title: c.tracing, hint: c.tracingHint };
   return (
     <section className="panel canvas" aria-label={c.canvas}>
@@ -207,10 +209,12 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
 
         {busy && (
           <div className="absolute inset-0 z-10 grid place-items-center bg-bg/55 backdrop-blur-[3px]" role="status" aria-live="polite">
-            <div className="panel-glass pop flex w-[min(92%,22rem)] flex-col items-center rounded-2xl px-6 py-7 text-center">
-              <div className="ring" aria-hidden />
+            <div className="panel-glass job-phase pop flex w-[min(92%,22rem)] flex-col items-center rounded-2xl px-6 py-7 text-center">
+              {status === "queued"
+                ? <div className="turn-indicator" aria-hidden><i/><i/><i/></div>
+                : <div className="ring" aria-hidden />}
               <p className="mt-5 text-base font-semibold">{phase.title}</p>
-              <p className="mt-1 font-mono text-xs text-accent tabular-nums">{formatSeconds(elapsedMs, lang)}</p>
+              <p className="mt-1 font-mono text-xs text-accent tabular-nums" aria-hidden>{formatSeconds(elapsedMs, lang)}</p>
               <p className="mt-3 text-xs leading-relaxed text-ink-3">{phase.hint}</p>
               <Button size="sm" variant="ghost" className="mt-4" onClick={onCancel}>{c.cancel}</Button>
             </div>
@@ -219,7 +223,7 @@ export function Canvas({ input, result, status, progress, elapsedMs, mode, view,
       </div>
 
       {busy && (
-        <div className="progress rounded-none" data-indeterminate={status === "processing"} aria-hidden>
+        <div className="progress rounded-none" data-indeterminate={status !== "uploading"} aria-hidden>
           <span style={{ width: `${progress * 100}%` }} />
         </div>
       )}

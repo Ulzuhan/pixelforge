@@ -1,4 +1,4 @@
-// Package queue is src/lib/turnos.ts: one FIFO shared by every user and both
+// Package queue schedules FIFO per account, rotating turns across both
 // process routes (/api/removebg and /api/vectorize).
 //
 // Each job starts a Python that may take minutes and more than a gigabyte, on
@@ -7,7 +7,7 @@
 // real memory headroom both on the host (/proc/meminfo MemAvailable) and in
 // the cgroup (memory.max − memory.current). Waiting is bounded by MaxWait.
 //
-// The semantics, counters and error kinds are Node's exactly, including which
+// Keep the original counters and error kinds, including which
 // of the two 503s a timed-out wait gets: low memory only when nothing was
 // running (the wait was the memory's fault), a full machine otherwise.
 package queue
@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -58,7 +59,7 @@ type Queue struct {
 	logf   func(format string, args ...any)
 
 	mu         sync.Mutex
-	active     int
+	active     []*waiter
 	waiting    []*waiter
 	memTimer   *time.Timer
 	reason     *string // ultimaRazonEspera
@@ -66,6 +67,9 @@ type Queue struct {
 }
 
 type waiter struct {
+	owner string
+	id    string // optional opaque handle, scoped to owner, never persisted
+
 	check  MemoryCheck // nil: the queue's default
 	done   bool        // terminado
 	result chan error  // buffered: nil to start, or why not
@@ -87,36 +91,76 @@ func New(cfg config.Queue, memory MemoryCheck, logf func(string, ...any)) *Queue
 func (q *Queue) Status() Status {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return Status{Active: q.active, Waiting: len(q.waiting), Max: q.cfg.MaxJobs, DeferredForMemo: q.memTimer != nil}
+	return Status{Active: len(q.active), Waiting: len(q.waiting), Max: q.cfg.MaxJobs, DeferredForMemo: q.memTimer != nil}
 }
 
 // Run is conTurno(trabajo, {signal: ctx, checkMemoria: check}): job runs once
 // it has a turn. check nil uses the queue's default. The errors are
 // ErrQueueFull, *LowMemory, ErrCancelled, or whatever job returns.
 func (q *Queue) Run(ctx context.Context, check MemoryCheck, job func() error) error {
+	return q.RunFor(ctx, "", "", check, job)
+}
+
+// ErrDuplicate prevents an ambiguous status if an account reuses a live ID.
+var ErrDuplicate = errors.New("duplicate job id")
+
+// Phase returns only the caller's own live state. Finished, unknown and
+// foreign requests are deliberately indistinguishable.
+func (q *Queue) Phase(owner, id string) string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.phaseLocked(owner, id)
+}
+
+func (q *Queue) phaseLocked(owner, id string) string {
+	if id == "" {
+		return ""
+	}
+	for _, w := range q.active {
+		if w.owner == owner && w.id == id {
+			return "processing"
+		}
+	}
+	for _, w := range q.waiting {
+		if w.owner == owner && w.id == id {
+			return "waiting"
+		}
+	}
+	return ""
+}
+
+// RunFor derives owner from the signed identity, never from the job ID.
+// Reserve space for other accounts even when a user submits from many tabs.
+func (q *Queue) RunFor(ctx context.Context, owner, id string, check MemoryCheck, job func() error) error {
 	if ctx.Err() != nil {
 		return ErrCancelled
 	}
+	w := &waiter{owner: owner, id: id, check: check}
 	q.mu.Lock()
-	started := false
-	if q.active < q.cfg.MaxJobs && len(q.waiting) == 0 {
-		if q.checkFor(check)().OK {
-			q.active++
-			q.reason = nil
-			started = true
-		}
+	if q.phaseLocked(owner, id) != "" {
+		q.mu.Unlock()
+		return ErrDuplicate
 	}
-	if !started {
-		if len(q.waiting) >= q.cfg.MaxQueue {
+	if len(q.active) < q.cfg.MaxJobs && len(q.waiting) == 0 && q.checkFor(check)().OK {
+		q.active = append(q.active, w)
+		q.reason = nil
+		q.mu.Unlock()
+	} else {
+		same := 0
+		for _, other := range q.waiting {
+			if other.owner == owner {
+				same++
+			}
+		}
+		if len(q.waiting) >= q.cfg.MaxQueue || same >= (q.cfg.MaxQueue+1)/2 {
 			q.mu.Unlock()
 			return ErrQueueFull
 		}
-		w := &waiter{check: check, result: make(chan error, 1)}
+		w.result = make(chan error, 1)
 		w.timer = time.AfterFunc(q.cfg.MaxWait, func() { q.timedOut(w) })
 		q.waiting = append(q.waiting, w)
 		q.dispatchLocked()
 		q.mu.Unlock()
-
 		select {
 		case err := <-w.result:
 			if err != nil {
@@ -127,17 +171,35 @@ func (q *Queue) Run(ctx context.Context, check MemoryCheck, job func() error) er
 				return err
 			}
 		}
-	} else {
-		q.mu.Unlock()
 	}
 
-	defer func() {
-		q.mu.Lock()
-		q.active--
-		q.dispatchLocked()
-		q.mu.Unlock()
-	}()
+	defer q.finish(w)
+	if ctx.Err() != nil {
+		return ErrCancelled
+	}
 	return job()
+}
+
+func (q *Queue) finish(w *waiter) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	i := slices.Index(q.active, w)
+	q.active = slices.Delete(q.active, i, i+1)
+	// A turn ends when the slot is released. Put this account's remaining
+	// jobs after all other accounts already waiting, preserving both orders.
+	// Do not retain account identities between jobs.
+	if len(q.waiting) > 1 {
+		var siblings []*waiter
+		q.waiting = slices.DeleteFunc(q.waiting, func(v *waiter) bool {
+			if v.owner != w.owner {
+				return false
+			}
+			siblings = append(siblings, v)
+			return true
+		})
+		q.waiting = append(q.waiting, siblings...)
+	}
+	q.dispatchLocked()
 }
 
 func (q *Queue) checkFor(check MemoryCheck) MemoryCheck {
@@ -147,8 +209,8 @@ func (q *Queue) checkFor(check MemoryCheck) MemoryCheck {
 	return q.memory
 }
 
-// abort is onAbort: out of the queue, unless the turn already came (then the
-// job runs with its context cancelled, as in Node, and fails fast) or the
+// abort is onAbort: out of the queue, unless the turn already came (RunFor
+// then releases the slot without starting a cancelled job) or the
 // wait already ended another way.
 func (q *Queue) abort(w *waiter) error {
 	q.mu.Lock()
@@ -172,7 +234,7 @@ func (q *Queue) timedOut(w *waiter) {
 	}
 	w.done = true
 	reason := q.reason
-	lowMemory := reason != nil && *reason != "" && q.active == 0
+	lowMemory := reason != nil && *reason != "" && len(q.active) == 0
 	q.remove(w)
 	if lowMemory {
 		w.result <- &LowMemory{Reason: *reason}
@@ -187,7 +249,7 @@ func (q *Queue) timedOut(w *waiter) {
 func (q *Queue) remove(w *waiter) {
 	for i, x := range q.waiting {
 		if x == w {
-			q.waiting = append(q.waiting[:i], q.waiting[i+1:]...)
+			q.waiting = slices.Delete(q.waiting, i, i+1)
 			break
 		}
 	}
@@ -208,8 +270,25 @@ func (q *Queue) stopMemTimer() {
 // free slots and memory; the head waits for memory without letting anyone
 // behind it pass, and memory is looked at again every Poll.
 func (q *Queue) dispatchLocked() {
-	for q.active < q.cfg.MaxJobs && len(q.waiting) > 0 {
-		head := q.waiting[0]
+	for len(q.active) < q.cfg.MaxJobs && len(q.waiting) > 0 {
+		// With several worker slots, prefer accounts with less running
+		// work. Ties retain the rotation order and FIFO within each account.
+		next, fewest := 0, len(q.active)+1
+		for i, candidate := range q.waiting {
+			count := 0
+			for _, running := range q.active {
+				if running.owner == candidate.owner {
+					count++
+				}
+			}
+			if count < fewest {
+				next, fewest = i, count
+			}
+			if count == 0 {
+				break
+			}
+		}
+		head := q.waiting[next]
 		mem := q.checkFor(head.check)()
 		if !mem.OK {
 			reason := "memoria insuficiente"
@@ -238,8 +317,8 @@ func (q *Queue) dispatchLocked() {
 		}
 		q.stopMemTimer()
 		q.reason = nil
-		q.waiting = q.waiting[1:]
-		q.active++
+		q.waiting = slices.Delete(q.waiting, next, next+1)
+		q.active = append(q.active, head)
 		head.done = true
 		head.timer.Stop()
 		head.result <- nil
