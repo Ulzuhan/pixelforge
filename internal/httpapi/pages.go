@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"net/http"
+	"strconv"
 
 	"github.com/Ulzuhan/pixelforge/internal/page"
 	"github.com/Ulzuhan/pixelforge/internal/queue"
@@ -24,6 +25,7 @@ func (s *Server) frame(r *http.Request, account *session.Account, view string, s
 	}
 	if account != nil {
 		set("signed-in", "1")
+		set("queue-wait", strconv.FormatInt(s.cfg.Queue.MaxWait.Milliseconds(), 10))
 		if queue.LimitedForISNet() {
 			set("limited-models", "1")
 		}

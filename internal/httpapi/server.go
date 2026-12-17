@@ -103,6 +103,7 @@ func (s *Server) routes() {
 	h := func(pattern string, ms methods) { m.Handle(pattern, dispatch(ms)) }
 
 	h("/api/health", methods{"GET": s.health})
+	h("/api/job", methods{"GET": s.jobStatus})
 	h("/api/removebg", methods{"POST": s.process(removebg)})
 	h("/api/vectorize", methods{"POST": s.process(vectorize)})
 	h("/api/auth/login", methods{"GET": s.login})

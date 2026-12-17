@@ -265,7 +265,11 @@ func (s *Server) process(k *processKind) http.HandlerFunc {
 		var stderr string
 		// One turn at a time: each of these is a Python that can take
 		// minutes and more than a gigabyte.
-		err := s.queue.Run(r.Context(), nil, func() error {
+		id := jobID(r)
+		queued := time.Now()
+		var started time.Time
+		err := s.queue.RunFor(r.Context(), account.Sub, id, nil, func() error {
+			started = time.Now()
 			res, err := s.runner.Run(r.Context(), args...)
 			stderr = res.Stderr
 			return err
@@ -274,6 +278,7 @@ func (s *Server) process(k *processKind) http.HandlerFunc {
 			s.processFailed(w, r, k, err, stderr)
 			return
 		}
+		w.Header().Set("Server-Timing", fmt.Sprintf("queue;dur=%d, process;dur=%d", started.Sub(queued).Milliseconds(), time.Since(started).Milliseconds()))
 
 		info, err := os.Stat(output)
 		if err != nil {
@@ -310,6 +315,8 @@ func (s *Server) processFailed(w http.ResponseWriter, r *http.Request, k *proces
 	switch {
 	// A full queue is not a server fault: there is no room right now, and
 	// the client is told when to come back.
+	case errors.Is(err, queue.ErrDuplicate):
+		fail(w, http.StatusConflict, "Job already in progress")
 	case errors.As(err, &low):
 		failRetry(w, http.StatusServiceUnavailable,
 			"The server is waiting for memory headroom right now. Try again in a moment.", 30)
@@ -368,4 +375,36 @@ func (s *Server) discardBody(r *http.Request, rc *http.ResponseController) {
 	_ = rc.Flush()
 	_ = rc.SetReadDeadline(time.Now().Add(time.Minute))
 	_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, drainLimit))
+}
+
+// Only fixed-length random handles are tracked. Legacy clients without
+// a handle use exactly the same admission, scheduling and cancellation.
+func jobID(r *http.Request) string {
+	id := r.Header.Get("X-PixelForge-Job")
+	if len(id) != 32 {
+		return ""
+	}
+	if _, err := hex.DecodeString(id); err != nil {
+		return ""
+	}
+	return id
+}
+
+func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	account := s.account(r)
+	if account == nil {
+		fail(w, http.StatusUnauthorized, "Sign in to use this")
+		return
+	}
+	if !s.sameOrigin(r) {
+		rejectCrossOrigin(w)
+		return
+	}
+	phase := s.queue.Phase(account.Sub, jobID(r))
+	if phase == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusOK, `{"phase":"`+phase+`"}`)
 }

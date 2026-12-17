@@ -85,3 +85,31 @@ dialog.studio {
   .studio .seg button {font-size:.9rem; padding:6px}
   .batch li {padding:8px; gap:6px}
 }
+
+.turn-indicator {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  width:48px; height:48px; color:var(--accent);
+  border-radius:50%; background:var(--accent-soft);
+}
+.turn-indicator i { width:5px; height:5px; border-radius:50%; background:currentColor }
+@media (prefers-reduced-motion:no-preference) {
+  .turn-indicator i { animation:turn-pulse 1.5s ease-in-out infinite both }
+  .turn-indicator i:nth-child(2) {animation-delay:.16s}
+  .turn-indicator i:nth-child(3) {animation-delay:.32s}
+}
+@keyframes turn-pulse { 0%,65%,100% {opacity:.36} 32% {opacity:1;transform:translateY(-3px)} }
+.batch li:has([data-state=working]) { border-color:var(--accent); background:var(--accent-soft) }
+.batch li:has([data-state=failed]) { border-inline-start:3px solid var(--warn) }
+.batch li .batch-recovery {display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin-top:4px}
+.batch .batch-recovery .btn,.batch .batch-recovery a {color:var(--accent); font-weight:650; font-size:.93rem}
+.batch .batch-recovery .btn {min-height:32px; padding:4px 8px; margin-left:-8px}
+.batch .batch-delay {text-align:end; color:var(--accent); font-variant-numeric:tabular-nums}
+.batch small, .batch .batch-recovery a {overflow-wrap:anywhere}
+
+@media(max-width:800px) {
+  /* A single cancel action stays within reach in the sticky mobile bar. */
+  .canvas .job-phase .btn {display:none}
+  .canvas .job-phase {padding:15px 16px}
+  .canvas .job-phase p {margin-top:7px}
+  .batch .batch-recovery .btn {min-height:40px}
+}

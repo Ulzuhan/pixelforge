@@ -122,8 +122,8 @@ spends real CPU and real memory on a request.
 |---|---|---|
 | `PIXELFORGE_MAX_PIXELS` | `40000000` | Pixels in the uploaded image, checked from the header before decoding |
 | `PIXELFORGE_MAX_OUTPUT_BYTES` | `268435456` | Maximum generated PNG or SVG before the server reads it |
-| `PIXELFORGE_MAX_JOBS` | `1` | Python processes running at once across the single shared FIFO queue |
-| `PIXELFORGE_MAX_QUEUE` | `12` | Requests waiting for a turn; beyond that, 503 with `Retry-After` |
+| `PIXELFORGE_MAX_JOBS` | `1` | Python processes running at once across both processing routes |
+| `PIXELFORGE_MAX_QUEUE` | `12` | Global waiting limit. Each account can occupy at most half, rounded up. A full queue returns 503 with `Retry-After` |
 | `PIXELFORGE_MIN_MEM_AVAILABLE_MB` | `1024` | Minimum host `MemAvailable` headroom required before starting a queued job |
 | `PIXELFORGE_MIN_CGROUP_FREE_MB` | `768` | Minimum cgroup free memory headroom required before starting a queued job |
 | `PIXELFORGE_MEM_POLL_MS` | `1500` | Poll interval when deferring a job due to low memory headroom |
@@ -135,6 +135,21 @@ is the whole point: a flat-colour 8000×8000 PNG is 197 KB on disk and 64 millio
 pixels in memory. Measured against this service before the budget existed, those
 197 KB took **2.1 GB of resident memory and eleven seconds of CPU** to remove a
 background. Forty megapixels lets any phone photo of today through.
+
+Both processing routes share a queue. With the default single worker, the account
+finishing a job yields to the other accounts already waiting. Jobs within an
+account stay in arrival order. With multiple slots, the scheduler first picks
+the least represented account among active jobs, breaking ties in turn order.
+The memory gate still applies before each start.
+
+The editor sends a random 32-digit hexadecimal `X-PixelForge-Job` header per
+attempt. An authenticated same-origin `GET /api/job` with the same header
+reports `waiting` or `processing` for that account only. Unknown, expired or
+foreign handles return 204. There is no history or result storage. Polling
+stops once processing starts and does not consume an image request. The
+original POST returns the file and `Server-Timing` durations in milliseconds.
+Closing a batch discards local results. While it is open, retry a failed image
+individually or resume pending files. Completed images are not uploaded again.
 
 The queue matters for the same reason. Six simultaneous requests used to start six
 Python processes — measured, each going from 5 to 29 seconds fighting over this
