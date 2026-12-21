@@ -2,6 +2,10 @@
 
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
+## 0.12.2 — 2026-12-21
+
+- Add Games to the app switcher in all four languages.
+
 ## 0.12.1 — 2026-12-21
 
 - Add OneLeft to the app switcher in all four languages.
