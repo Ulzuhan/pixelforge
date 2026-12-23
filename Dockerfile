@@ -44,7 +44,7 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3458 \
 # upgrade además del install: la base arrastra arreglos de seguridad de Debian
 # (medido por el Trivy semanal). Solo sirve si esta capa no sale de caché:
 # docker.yml construye la etapa runtime siempre de cero (no-cache-filters).
-# Sin libgl1 ni libglib2.0-0: solo los pide OpenCV, que rembg 2.0.88 ni declara
+# Sin libgl1 ni libglib2.0-0: solo los pide OpenCV, que rembg 2.0.93 ni declara
 # ni importa y no está en el lock; arrastraban Mesa. Lo confirma test-process
 # con los modelos reales en amd64 y arm64.
 RUN apt-get update && apt-get upgrade -y \
@@ -60,7 +60,8 @@ COPY python/requirements.lock /tmp/requirements.lock
 # construcción, no de servicio. setuptools se queda — pkg_resources sí se
 # importa en tiempo de ejecución.
 RUN /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools \
-    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.lock && rm /tmp/requirements.lock \
+    && /opt/venv/bin/pip install --no-cache-dir --no-deps --only-binary=:all: -r /tmp/requirements.lock \
+    && /opt/venv/bin/pip check && rm /tmp/requirements.lock \
     && /opt/venv/bin/pip uninstall -y pip \
     && python3 -m pip uninstall -y pip
 WORKDIR /app
