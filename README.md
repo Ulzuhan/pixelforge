@@ -60,8 +60,8 @@ serves from it.
 ```bash
 # Python: the image engines. ~/.pixelforge-venv is where the server looks when
 # PIXELFORGE_PYTHON is not set.
-python3 -m venv ~/.pixelforge-venv
-~/.pixelforge-venv/bin/pip install -r python/requirements.lock
+python3.13 -m venv ~/.pixelforge-venv
+~/.pixelforge-venv/bin/pip install --no-deps --only-binary=:all: -r python/requirements.lock
 
 # The interface: Vite writes it to internal/web/dist, which the binary embeds
 npm ci
@@ -72,6 +72,28 @@ go build -trimpath -o build/pixelforge ./cmd/pixelforge
 U2NET_HOME=~/.u2net ./build/pixelforge models   # the four models, sha256-checked (~400 MB), once
 U2NET_HOME=~/.u2net PIXELFORGE_SESSION_SECRET=… ./build/pixelforge   # http://localhost:3000
 ```
+
+To change Python dependencies, edit the four direct pins in
+`python/requirements.txt`. Keep `rembg[cpu]` for the ONNX runtime. Regenerate
+with Linux, Python 3.13 and pip in a temporary environment. Review the diff
+and rerun the processing suite with the built binary and the verified models.
+
+```bash
+lock_env=$(mktemp -d)
+python3.13 -m venv "$lock_env"
+"$lock_env/bin/python" scripts/python_lock.py --write
+python3 scripts/python_lock.py
+"$lock_env/bin/python" -m pip install --no-deps --only-binary=:all: -r python/requirements.lock
+"$lock_env/bin/python" -m pip check
+PIXELFORGE_PYTHON="$lock_env/bin/python" U2NET_HOME=~/.u2net bash scripts/run-suites.sh process
+```
+
+The resolver keeps compatible transitive pins from the current lock. When a
+direct dependency needs a different transitive version, review and update that
+constraint before regenerating. Only packages still required are written.
+The check without `--write` is offline. CI and Docker install only the wheels
+listed in the lock. `pip check` fails the build if a required dependency is
+missing or incompatible.
 
 The binary does not read `.env` files: export the variables below, or use Docker
 Compose, which reads `.env` ([`DEPLOYMENT.md`](DEPLOYMENT.md)). In the container image,
