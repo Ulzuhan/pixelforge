@@ -45,7 +45,9 @@ jobs:
       - name: Check the Python pins
         run: python scripts/python_lock.py
       - run: python -m venv ~/.pixelforge-venv
-      - run: ~/.pixelforge-venv/bin/pip install --no-deps --only-binary=:all: -r python/requirements.lock
+      - name: Install the locked Python wheels
+        run: |
+          ~/.pixelforge-venv/bin/pip install --no-deps --only-binary=:all: -r python/requirements.lock
       - run: ~/.pixelforge-venv/bin/pip check
 
       - run: npm ci
