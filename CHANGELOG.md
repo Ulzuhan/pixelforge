@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.4 — 2026-12-23
+
+- Align the CPU image tools with the direct Python requirements, including rembg 2.0.93 and urllib3 2.8.1.
+- Verify locked wheels during CI and image builds. Document how to regenerate the lock with Python 3.13.
+
 Starts at 0.8.2. Earlier releases are described by their tags and pull requests.
 
 ## 0.12.3 — 2026-12-23
