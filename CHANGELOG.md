@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.5 — 2026-12-27
+
+- Use the common application menu with keyboard navigation and display preferences. Keep the image workspace and processing controls independent.
+
 ## 0.12.4 — 2026-12-23
 
 - Align the CPU image tools with the direct Python requirements, including rembg 2.0.93 and urllib3 2.8.1.
