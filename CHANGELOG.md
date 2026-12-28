@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.6 — 2026-12-28
+
+- Update fflate to 0.8.3 for ZIP downloads. Keep filenames unique after removing images and adding others with the same name.
+- Pause uploads and retries if another tab switches accounts. Return to the original account to continue the batch without reprocessing completed files.
+- Keep long filenames within the batch view on small screens. Show account changes in English, Spanish, French and German.
+
 ## 0.12.5 — 2026-12-27
 
 - Use the common application menu with keyboard navigation and display preferences. Keep the image workspace and processing controls independent.
