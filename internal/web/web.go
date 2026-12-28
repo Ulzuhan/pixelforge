@@ -258,7 +258,11 @@ func (r *renderer) Assets() http.Handler {
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			return
 		}
-		if strings.HasPrefix(name, "assets/") {
+		if name == "assets/browser-BdNxG6Zp.js" {
+			// The old editor imports this fixed URL. Its contents now come
+			// from the current fflate version, not the original content hash.
+			w.Header().Set("Cache-Control", "no-store")
+		} else if strings.HasPrefix(name, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600")
