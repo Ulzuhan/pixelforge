@@ -123,6 +123,7 @@
   "reset": "Réinitialiser",
   "ready": "Prêt à télécharger",
   "download": "Télécharger",
+  "downloadZip": "Télécharger le ZIP",
   "copy": "Copier",
   "copySvg": "Copier le code SVG",
   "open": "Ouvrir",
@@ -140,6 +141,8 @@
   "offline": "Connexion perdue. Vérifiez le réseau et réessayez.",
   "timeout": "Délai dépassé. Essayez une image plus petite ou un modèle plus rapide.",
   "expired": "Session expirée. Reconnectez-vous pour continuer.",
+  "accountChanged": "Vous avez changé de compte. Dans un autre onglet, reconnectez-vous au compte utilisé pour ouvrir l’éditeur.",
+  "openTab": "Ouvrir un autre onglet",
   "rejected": "Demande refusée. Rechargez la page et réessayez.",
   "limit": "Vous avez atteint la limite horaire.",
   "busy": "Le serveur est occupé. Réessayez dans un instant.",
@@ -184,6 +187,7 @@
   "startBatch": "Démarrer le lot",
   "stopBatch": "Annuler le reste",
   "zipError": "Téléchargez les fichiers séparément. La limite du ZIP est de 100 Mo.",
+  "zipFailed": "Impossible de créer le ZIP. Réessayez ou téléchargez les fichiers séparément.",
   "lossless": "Export WebP sans perte dans ce navigateur.",
   "pan": "Déplacer"
 }

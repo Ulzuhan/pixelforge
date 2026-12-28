@@ -17,6 +17,10 @@ set -m
 
 cd "$(dirname "$0")/.."
 
+if [ "$#" -eq 0 ]; then
+  node --test scripts/tests/batch-names.test.mjs || exit 1
+fi
+
 # El servidor: por defecto el binario Go (`go build -o build/pixelforge ./cmd/pixelforge`);
 # con PIXELFORGE_SERVER_CMD, cualquier otro que lea las mismas variables (HOSTNAME,
 # PORT, PIXELFORGE_*). Ruta relativa a la raíz del repositorio, o absoluta. Las

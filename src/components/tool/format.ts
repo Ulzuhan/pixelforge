@@ -3,6 +3,8 @@
  * tamaños, tiempos, nombres de salida y las dimensiones de lo que se carga.
  */
 
+import type { Mode } from "./settings";
+
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const ACCEPT = "image/png,image/jpeg,image/webp,image/bmp,image/tiff";
 
@@ -37,6 +39,16 @@ export function formatDims(width: number, height: number, lang: string) {
 
 export function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "image";
+}
+
+export function batchFileName(file: string, mode: Mode, position: number, existing: readonly string[]) {
+  const clean = baseName(file).normalize("NFC").replace(/[^\p{L}\p{N} _-]/gu, "_");
+  const stem = Array.from(clean).slice(0, 48).join("");
+  // Removing a row can reuse its neighbour's position. Reserve the entire
+  // numeric prefix so even case-insensitive extractors keep both results.
+  let number = position;
+  while (existing.some(name => Number.parseInt(name, 10) === number)) number++;
+  return String(number).padStart(2, "0") + "-" + stem + (mode === "removebg" ? "-nobg.png" : ".svg");
 }
 
 /** Las dimensiones de una imagen ya en el navegador, sin subirla a ningún sitio. */

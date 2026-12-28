@@ -123,6 +123,7 @@
   "reset": "Zurücksetzen",
   "ready": "Bereit zum Herunterladen",
   "download": "Herunterladen",
+  "downloadZip": "ZIP herunterladen",
   "copy": "Kopieren",
   "copySvg": "SVG-Code kopieren",
   "open": "Öffnen",
@@ -140,6 +141,8 @@
   "offline": "Verbindung verloren. Prüfe dein Netzwerk und versuche es erneut.",
   "timeout": "Zeitlimit erreicht. Versuche es mit einem kleineren Bild oder einem schnelleren Modell.",
   "expired": "Sitzung abgelaufen. Melde dich erneut an.",
+  "accountChanged": "Du hast das Konto gewechselt. Melde dich in einem anderen Tab wieder mit dem Konto an, mit dem du den Editor geöffnet hast.",
+  "openTab": "Anderen Tab öffnen",
   "rejected": "Anfrage abgelehnt. Lade die Seite neu und versuche es erneut.",
   "limit": "Dein Stundenlimit ist erreicht.",
   "busy": "Der Server ist ausgelastet. Versuche es gleich noch einmal.",
@@ -184,6 +187,7 @@
   "startBatch": "Stapel starten",
   "stopBatch": "Rest abbrechen",
   "zipError": "Lade die Dateien einzeln herunter. Die ZIP-Datei darf maximal 100 MB groß sein.",
+  "zipFailed": "Die ZIP-Datei konnte nicht erstellt werden. Versuche es erneut oder lade die Dateien einzeln herunter.",
   "lossless": "Dieser Browser exportiert WebP verlustfrei.",
   "pan": "Bewegen"
 }
