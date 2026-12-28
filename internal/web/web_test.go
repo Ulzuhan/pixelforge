@@ -316,6 +316,13 @@ func TestEmbedded(t *testing.T) {
 		if rec := serve(h, http.MethodGet, m[1]); rec.Code != http.StatusOK {
 			t.Errorf("%s: %d", m[1], rec.Code)
 		}
+		const previousZip = "/assets/browser-BdNxG6Zp.js"
+		zip := serve(h, http.MethodGet, previousZip)
+		if zip.Code != http.StatusOK || zip.Header().Get("Cache-Control") != "no-store" ||
+			!strings.HasPrefix(zip.Header().Get("Content-Type"), "text/javascript") ||
+			!strings.Contains(zip.Body.String(), "zipSync") || strings.Contains(doc, previousZip) {
+			t.Error("open batch tabs must still be able to import zipSync without adding it to new pages")
+		}
 		if rec := serve(h, http.MethodGet, "/og.jpg"); rec.Code != http.StatusOK {
 			t.Errorf("/og.jpg: %d", rec.Code)
 		}
