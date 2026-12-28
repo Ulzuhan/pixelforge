@@ -19,6 +19,7 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/jsstr"
 	"github.com/Ulzuhan/pixelforge/internal/queue"
 	"github.com/Ulzuhan/pixelforge/internal/ratelimit"
+	"github.com/Ulzuhan/pixelforge/internal/session"
 	"github.com/Ulzuhan/pixelforge/internal/upload"
 )
 
@@ -153,7 +154,7 @@ func vectorizeOptions(f *upload.Form) ([]string, string) {
 const drainLimit = config.MaxUploadBytes + config.MaxMultipartOverhead
 
 // process is POST /api/removebg and POST /api/vectorize. The order of the
-// refusals is Node's: session 401, origin 403, Content-Length 413, rate
+// refusals is session 401, origin 403, editor account 412, Content-Length 413, rate
 // limit per account then per IP 429, draining 503, then the multipart body
 // (400/413), the settings (400), the type (400), the first bytes (400), the
 // queue (503), Python (400/413/500), the output (413).
@@ -165,13 +166,8 @@ func (s *Server) process(k *processKind) http.HandlerFunc {
 		_ = rc.EnableFullDuplex()
 		defer s.discardBody(r, rc)
 
-		account := s.account(r)
+		account := s.editorAccount(w, r)
 		if account == nil {
-			fail(w, http.StatusUnauthorized, "Sign in to use this")
-			return
-		}
-		if !s.sameOrigin(r) {
-			rejectCrossOrigin(w)
 			return
 		}
 		if r.ContentLength > drainLimit {
@@ -390,15 +386,30 @@ func jobID(r *http.Request) string {
 	return id
 }
 
-func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
+// Authenticate normally even for clients without a tag. A stale tab must
+// not use another account's quota, upload directory or queue position.
+func (s *Server) editorAccount(w http.ResponseWriter, r *http.Request) *session.Account {
 	account := s.account(r)
 	if account == nil {
 		fail(w, http.StatusUnauthorized, "Sign in to use this")
-		return
+		return nil
 	}
 	if !s.sameOrigin(r) {
 		rejectCrossOrigin(w)
+		return nil
+	}
+	if tags := r.Header.Values("X-PixelForge-Editor"); len(tags) > 0 &&
+		(len(tags) != 1 || !s.sessions.MatchesEditor(account.Sub, tags[0])) {
+		fail(w, http.StatusPreconditionFailed, "Return to the account that opened this editor")
+		return nil
+	}
+	return account
+}
+
+func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	account := s.editorAccount(w, r)
+	if account == nil {
 		return
 	}
 	phase := s.queue.Phase(account.Sub, jobID(r))

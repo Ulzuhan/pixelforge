@@ -24,6 +24,7 @@ type Frame struct {
 	// Keys the server sets (empty values are omitted):
 	//   limited-models       "1" when ISNet cannot run within the memory limit
 	//   signed-in            "1" when there is a session
+	//   editor               per-page account check for uploads and retries
 	//   email, name          the signed-in account (name may be empty)
 	//   account-url          the account page (PIXELFORGE_ACCOUNT_URL)
 	//   enroll-url           sign-up link (PIXELFORGE_ENROLL_URL), landing only

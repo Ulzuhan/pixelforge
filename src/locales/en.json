@@ -123,6 +123,7 @@
   "reset": "Reset settings",
   "ready": "Ready to download",
   "download": "Download",
+  "downloadZip": "Download ZIP",
   "copy": "Copy",
   "copySvg": "Copy SVG code",
   "open": "Open",
@@ -140,6 +141,8 @@
   "offline": "Connection lost. Check your network and try again.",
   "timeout": "Time limit reached. Try a smaller image or a faster model.",
   "expired": "Session expired. Sign in to continue.",
+  "accountChanged": "You switched accounts. In another tab, sign back in with the account you used to open the editor.",
+  "openTab": "Open another tab",
   "rejected": "Request rejected. Reload the page and try again.",
   "limit": "You’ve reached the hourly limit.",
   "busy": "The server is busy. Please try again shortly.",
@@ -184,6 +187,7 @@
   "startBatch": "Start batch",
   "stopBatch": "Cancel remaining",
   "zipError": "Download files individually. The ZIP limit is 100 MB.",
+  "zipFailed": "Couldn’t create the ZIP. Try again or download the files individually.",
   "lossless": "Lossless WebP on this browser.",
   "pan": "Move"
 }

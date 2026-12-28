@@ -25,6 +25,9 @@ func (s *Server) frame(r *http.Request, account *session.Account, view string, s
 	}
 	if account != nil {
 		set("signed-in", "1")
+		if view == "tool" {
+			set("editor", s.sessions.EditorTag(account.Sub))
+		}
 		set("queue-wait", strconv.FormatInt(s.cfg.Queue.MaxWait.Milliseconds(), 10))
 		if queue.LimitedForISNet() {
 			set("limited-models", "1")

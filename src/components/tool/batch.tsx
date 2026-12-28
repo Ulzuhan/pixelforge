@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+// Once results are ready the ZIP must also work without a connection.
+import { zipSync } from "fflate";
 import { useCopy, type Copy } from "@/app/i18n";
 import { Button } from "../ui";
 import { IconDownload, IconUpload } from "../icons";
 import { Studio } from "./studio";
-import { requestImage, type Phase } from "./request";
+import { checkEditor, requestImage, type Phase } from "./request";
 import { useNow, type RunArgs } from "./use-job";
-import { ACCEPT, baseName, formatBytes, looksLikeImage, MAX_UPLOAD_BYTES } from "./format";
+import { ACCEPT, batchFileName, formatBytes, looksLikeImage, MAX_UPLOAD_BYTES } from "./format";
 import { summarize } from "./settings";
 
 type Item = { file: File; status: "pending" | "working" | "cancelled" | "ready" | "failed";
@@ -37,7 +39,6 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
   const current = useRef<{ i:number; ac:AbortController } | null>(null);
   const stopped = useRef(false);
   const urls = useRef(new Set<string>());
-  const names = useRef(new Set<string>());
   const done=items.filter(x=>x.status==="ready");
   const resume=items.some(x=>x.status==="ready" || x.status==="failed" && x.retryable);
   const waiting=items.some(x=>x.status==="pending");
@@ -66,7 +67,6 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
       URL.revokeObjectURL(item.href);
       urls.current.delete(item.href);
     }
-    if (item.name) names.current.delete(item.name);
     setMessage(null);
     setItems(old=>old.filter((_,j)=>j!==i));
   }
@@ -81,6 +81,8 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
     setMessage(null);
     skipped.current.clear();
     stopped.current=false;
+    const names=done.map(x=>x.name!);
+    let recheckEditor=resume;
     let bytes=done.reduce((n,x)=>n+(x.data?.size||0),0);
     try {
       for (const [i,item] of items.entries()) {
@@ -92,27 +94,25 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
         const ac=new AbortController();
         current.current={i,ac};
         patch(i,{status:"working",phase:"uploading",progress:0,error:undefined,retryable:false});
-        const result=await requestImage(item.file,mode,fields,ac.signal,(phase,progress)=>{
+        const refusal=recheckEditor ? await checkEditor(ac.signal) : null;
+        const result=refusal ? {error:refusal} : await requestImage(item.file,mode,fields,ac.signal,(phase,progress)=>{
           if (current.current?.ac===ac && !ac.signal.aborted) patch(i,{phase,progress});
         });
         current.current=null;
         if (stopped.current || skipped.current.has(i) || "cancelled" in result) continue;
+        recheckEditor=false;
         if ("error" in result) {
           const {message,status,retryAt}=result.error;
-          const retryable=!status || status===401 || status===429 || status>=500;
+          const retryable=!status || status===401 || status===412 || status===429 || status>=500;
           patch(i,{status:"failed",error:message,retryable});
           if (retryAt) setRetryAt(retryAt);
-          if (message==="offline" || status===401 || status===403 || status===429 || status===503) break;
+          if (refusal || message==="offline" || status===401 || status===403 || status===412 || status===429 || status===503) break;
           continue;
         }
 
         const {blob}=result;
-        const stem=Array.from(baseName(item.file.name).replace(/[^\p{L}\p{N} _-]/gu,"_")).slice(0,48).join("");
-        let number=i+1;
-        const suffix="-"+stem+(mode==="removebg"?"-nobg.png":".svg");
-        while(names.current.has(String(number).padStart(2,"0")+suffix)) number++;
-        const name=String(number).padStart(2,"0")+suffix;
-        names.current.add(name);
+        const name=batchFileName(item.file.name,mode,i+1,names);
+        names.push(name);
         const href=URL.createObjectURL(blob);
         urls.current.add(href);
         bytes+=blob.size;
@@ -128,14 +128,14 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
   async function download() {
     setPacking(true);
     try {
-      const {zipSync}=await import("fflate");
       const entries: Record<string, Uint8Array> = Object.create(null);
       for(const x of done) entries[x.name!]=new Uint8Array(await x.data!.arrayBuffer());
-      const url=URL.createObjectURL(new Blob([new Uint8Array(zipSync(entries,{level:0}))],{type:"application/zip"}));
+      const url=URL.createObjectURL(new Blob([zipSync(entries,{level:0})],{type:"application/zip"}));
       const a=document.createElement("a");
-      a.download="PixelForge.zip";a.href=url;a.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-    } catch {setMessage("zipError");} finally {setPacking(false);}
+      a.download="PixelForge.zip";a.href=url;a.click();
+      setMessage(previous=>previous==="zipFailed"?null:previous);
+    } catch {setMessage("zipFailed");} finally {setPacking(false);}
   }
   return <Studio title={c.batch} close={close} locked={running||packing}>
     <div className="batch" onDrop={e=>{e.preventDefault();e.stopPropagation();add(Array.from(e.dataTransfer.files));}}>
@@ -155,6 +155,7 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
             </small>
             {x.status==="failed" && x.retryable && <div className="batch-recovery">
               {x.error==="expired" && <a href="/api/auth/login" target="_blank" rel="noopener">{text("loginLabel")} ↗</a>}
+              {x.error==="accountChanged" && <a href="/" target="_blank" rel="noopener">{c.openTab} ↗</a>}
               <Button variant="ghost" size="sm" disabled={running||packing||!!retryAt||!zipOK}
                 aria-label={c.retry+" · "+x.file.name} onClick={()=>void run(i)}>{c.retry}</Button>
             </div>}
@@ -178,7 +179,7 @@ export function Batch({ files, mode, fields, settings, close }: Omit<RunArgs,"fi
       }}>{c.stopBatch}</Button> :
         waiting && <Button variant="primary" disabled={packing||!zipOK||!!retryAt} onClick={()=>void run()}>{resume?c.resumeBatch:c.startBatch}</Button>}
       {!!done.length && <Button variant={waiting?"secondary":"primary"} className="studio-primary" icon={<IconDownload/>}
-        disabled={running||!zipOK} loading={packing} onClick={download}>{c.download} ZIP</Button>}
+        disabled={running||!zipOK} loading={packing} onClick={download}>{c.downloadZip}</Button>}
     </footer>
   </Studio>;
 }

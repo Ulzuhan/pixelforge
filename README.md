@@ -32,7 +32,9 @@ a scalable SVG. The editor works in English, Spanish, French and German.
 - **Batch.** Select up to 12 files (100 MB combined). Uploads only begin after
   confirmation. Jobs run sequentially with the current tool's settings.
   Cancel individual items, download results separately or save a local ZIP
-  up to 100 MB. Closing the batch discards its temporary results.
+  up to 100 MB. Ready files keep distinct numbered names, even after removing a
+  row. You can save them offline while the batch stays open. Closing the batch
+  discards its temporary results.
 - **Sample.** The landing page compares two bundled WebP assets without a
   processing request. The original headphones image was generated for this
   demo. Pixelforge produced the cutout with ISNet, alpha matting and cleanup.
@@ -172,6 +174,11 @@ stops once processing starts and does not consume an image request. The
 original POST returns the file and `Server-Timing` durations in milliseconds.
 Closing a batch discards local results. While it is open, retry a failed image
 individually or resume pending files. Completed images are not uploaded again.
+If another tab switched accounts, return to the original account in that
+other tab and retry. The editor checks the account before resuming uploads.
+An optional `X-PixelForge-Editor` header binds a page to its original account
+without sending an email or user ID. A mismatch returns `412` before charging
+quota. Authentication still requires a valid session cookie.
 
 The queue matters for the same reason. Six simultaneous requests used to start six
 Python processes — measured, each going from 5 to 29 seconds fighting over this
@@ -188,7 +195,8 @@ suites that run against the built binary, each starting its own server:
 npm run build                            # the interface first: the binary embeds it
 go vet ./... && go test -race ./...
 go build -o build/pixelforge ./cmd/pixelforge
-./scripts/run-suites.sh                  # auth and process (Linux: uses ss and /proc)
+node --test scripts/tests/batch-names.test.mjs  # batch filenames only, Node 24
+./scripts/run-suites.sh                  # batch names, auth and process (Linux: uses ss and /proc)
 ./scripts/run-suites.sh auth             # one
 npm run test:drain                       # the private drain, with a fake Python
 npm run test:backchannel                 # back-channel logout against a provider that really signs
