@@ -1,1 +1,1 @@
-{"deploy": "auto"}
+{"deploy": "manual", "reason": "Review the change to revocation checks, verify the current session ledger and coordinate the first Account session channel cutover."}
