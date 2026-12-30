@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Ulzuhan/pixelforge/internal/jsstr"
+	"github.com/Ulzuhan/pixelforge/internal/sessioncheck"
 )
 
 // Lifetime is VIDA_MS: how long a mark is kept. Past the longest session
@@ -45,9 +46,20 @@ const Lifetime = 25 * time.Hour
 const FileName = "revocaciones.json"
 
 // Store is the list, loaded once and kept in memory, as in Node.
+func (s *Store) AccountMode() {
+	s.strict = &sessioncheck.Ledger{Path: s.path, Now: s.now, Lifetime: Lifetime}
+}
+func (s *Store) CookieRevoked(token string) (bool, error) {
+	if s.strict == nil {
+		return false, nil
+	}
+	return s.strict.Revoked(sessioncheck.CookieMark(token), 0)
+}
+
 type Store struct {
-	path string
-	now  func() time.Time
+	strict *sessioncheck.Ledger
+	path   string
+	now    func() time.Time
 
 	mu     sync.Mutex
 	loaded bool
@@ -127,6 +139,9 @@ func (s *Store) prune() {
 // file could not be written, and then the caller must answer so the provider
 // retries (a revocation lost silently is worse than none).
 func (s *Store) Revoke(id string) error {
+	if s.strict != nil {
+		return s.strict.Revoke(id)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.load()
@@ -147,6 +162,10 @@ func (s *Store) Revoke(id string) error {
 // RevokedAfter is revocadaDespuesDe(id, issuedAt): was this person revoked
 // when that session was issued? (`issuedAt <= mark`.)
 func (s *Store) RevokedAfter(id string, issuedAt float64) bool {
+	if s.strict != nil {
+		v, err := s.strict.Revoked(id, int64(issuedAt))
+		return v || err != nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.load()

@@ -39,6 +39,7 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/revocations"
 	"github.com/Ulzuhan/pixelforge/internal/runner"
 	"github.com/Ulzuhan/pixelforge/internal/session"
+	"github.com/Ulzuhan/pixelforge/internal/sessioncheck"
 	"github.com/Ulzuhan/pixelforge/internal/sweep"
 	"github.com/Ulzuhan/pixelforge/internal/web"
 )
@@ -119,17 +120,28 @@ func serve(withModels bool) error {
 		}
 	}
 
+	checks, err := sessioncheck.FromEnv("PIXELFORGE")
+	if err != nil {
+		return err
+	}
+	if checks != nil && !cfg.OIDCConfigured() {
+		return sessioncheck.ErrUnavailable
+	}
+	if checks != nil {
+		revoked.AccountMode()
+	}
 	api := httpapi.New(httpapi.Options{
-		Config:      cfg,
-		Renderer:    renderer(),
-		Sessions:    session.New(cfg.SessionSecret, cfg.SessionTTLMs, cfg.Production, revoked),
-		Revocations: revoked,
-		OIDC:        oidc.NewClient(cfg.OIDC, oidc.Timeout),
-		Queue:       jobs,
-		Drain:       drainState,
-		Runner:      &runner.Runner{Python: cfg.Python, Env: runner.Env(os.LookupEnv)},
-		Limiter:     ratelimit.New(),
-		Logger:      logger,
+		SessionCheck: checks,
+		Config:       cfg,
+		Renderer:     renderer(),
+		Sessions:     session.New(cfg.SessionSecret, cfg.SessionTTLMs, cfg.Production, revoked),
+		Revocations:  revoked,
+		OIDC:         oidc.NewClient(cfg.OIDC, oidc.Timeout),
+		Queue:        jobs,
+		Drain:        drainState,
+		Runner:       &runner.Runner{Python: cfg.Python, Env: runner.Env(os.LookupEnv)},
+		Limiter:      ratelimit.New(),
+		Logger:       logger,
 	})
 
 	// Handlers run under this context; cancelling it is how shutdown stops

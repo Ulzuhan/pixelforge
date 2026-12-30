@@ -217,3 +217,15 @@ to exercise a route without standing up an identity provider for every run.
 Go (standard library) · React 19 · Vite · Tailwind CSS v4 · TypeScript, with `rembg` +
 `vtracer` + Pillow in Python behind them. How the server moved from Next.js to Go, and
 what it does differently, is in [`docs/GO-PORT.md`](docs/GO-PORT.md). Deployment recipes for Docker Compose and a hardened systemd user service are in [`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+## Optional checks with KaiCorp Account
+
+Set `PIXELFORGE_ACCOUNT_SESSION_SOCKET` to the absolute path of this
+tool's private `check.sock`. Configure OIDC with the registered client UUID
+and mount only the `pixelforge` channel directory read-only. Leave this
+variable unset on standalone installations.
+
+The first activation requires signing in again with Account. Subsequent
+private requests check the exact provider session. If Account is temporarily
+unavailable, retry later. Revocation does not erase previously downloaded
+data or cancel work already authorized.

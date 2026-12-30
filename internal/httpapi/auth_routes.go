@@ -10,6 +10,7 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/jsstr"
 	"github.com/Ulzuhan/pixelforge/internal/oidc"
 	"github.com/Ulzuhan/pixelforge/internal/session"
+	"github.com/Ulzuhan/pixelforge/internal/sessioncheck"
 )
 
 // oidcCookie keeps the PKCE verifier, the anti-CSRF state and where to
@@ -27,7 +28,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	nextRaw, _ := query(r).Get("next")
 	next := oidc.SafeNext(nextRaw)
 
-	if s.account(r) != nil {
+	account, err := s.account(r)
+	if err != nil {
+		sessionUnavailable(w)
+		return
+	}
+	if account != nil {
 		redirect(w, http.StatusFound, next)
 		return
 	}
@@ -115,7 +121,20 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	token := s.sessions.Issue(session.Identity{Sub: identity.Sub, Email: identity.Email, Name: identity.Name})
+	active, err := s.checks.NewSession(r.Context(), identity.Sub, identity.SID)
+	if err != nil {
+		deleteCookie(w, oidcCookie)
+		sessionUnavailable(w)
+		return
+	}
+	if !active {
+		failed()
+		return
+	}
+	if s.checks == nil {
+		identity.SID = ""
+	}
+	token := s.sessions.Issue(session.Identity{SID: identity.SID, Sub: identity.Sub, Email: identity.Email, Name: identity.Name})
 	setCookie(w, s.now(), session.CookieName, token, s.sessions.MaxAge(), s.sessions.Secure())
 	deleteCookie(w, oidcCookie)
 	redirect(w, http.StatusFound, next)
@@ -144,6 +163,13 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deleteCookie(w, session.CookieName)
+	if token := requestCookies(r)[session.CookieName]; s.checks != nil && token != "" {
+		revoked, err := s.revocations.CookieRevoked(token)
+		if err != nil || (!revoked && s.sessions.Read(token) != nil && s.revocations.Revoke(sessioncheck.CookieMark(token)) != nil) {
+			sessionUnavailable(w)
+			return
+		}
+	}
 
 	next := "/?signed_out=1"
 	if s.oidc.Configured() {
