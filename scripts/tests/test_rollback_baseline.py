@@ -187,14 +187,18 @@ class PolicyTests(unittest.TestCase):
         self.assertIn(store, str(caught.exception))
         self.assertEqual(self.policy('{"deploy": "manual", "reason": "store"}', changed=[store]), "manual")
 
-    def test_repository_policy_is_auto_while_the_store_is_unchanged(self):
-        # 0.9.1 removes the Node server and leaves the Go store as 0.9.0 shipped it.
-        self.assertEqual(json.loads(baseline.POLICY.read_text()), {"deploy": "auto"})
-        with patch.object(baseline, "changed_persistence", return_value=[]):
-            self.assertEqual(baseline.policy(self.SOURCE), "auto")
-        with patch.object(baseline, "changed_persistence", return_value=["internal/revocations/revocations.go"]), \
-                self.assertRaises(baseline.Refused):
-            baseline.policy(self.SOURCE)
+    def test_auto_only_accepts_an_unchanged_store(self):
+        self.assertEqual(self.policy('{"deploy": "auto"}'), "auto")
+        for store in baseline.PERSISTENCE:
+            with self.subTest(store=store), self.assertRaises(baseline.Refused):
+                self.policy('{"deploy": "auto"}', changed=[store])
+
+    def test_repository_requests_a_supervised_transition(self):
+        config = json.loads(baseline.POLICY.read_text())
+        self.assertEqual(config["deploy"], "manual")
+        self.assertIn("revocation", config["reason"])
+        with patch.object(baseline, "changed_persistence", return_value=list(baseline.PERSISTENCE)):
+            self.assertEqual(baseline.policy(self.SOURCE), "manual")
 
     def test_malformed_policy_is_refused(self):
         for text in ('{"deploy": "yes"}', '{"deploy": "manual"}', '{"deploy": "auto", "extra": 1}', '[]'):
@@ -219,14 +223,14 @@ class PersistenceDiffTests(unittest.TestCase):
                                     subprocess.CompletedProcess([], 0, "internal/revocations/revocations.go\n", "")])
         with patch.object(baseline.subprocess, "run", side_effect=fake):
             self.assertEqual(baseline.changed_persistence("c" * 40), ["internal/revocations/revocations.go"])
-        self.assertEqual(calls[-1][-3:], ["HEAD", "--", "internal/revocations/revocations.go"])
+        self.assertEqual(calls[-1][-4:], ["HEAD", "--", *baseline.PERSISTENCE])
         self.assertNotIn("fetch", [arg for call in calls for arg in call])
 
-    def test_only_the_go_store_is_watched(self):
-        # The Node writer (src/lib/revocaciones.ts) left the tree in 0.9.1. Still listed, its removal
-        # would make every release after 0.9.0 differ from 0.9.0 and turn them all manual.
-        self.assertEqual(baseline.PERSISTENCE, ("internal/revocations/revocations.go",))
-        self.assertTrue((baseline.ROOT / baseline.PERSISTENCE[0]).is_file())
+    def test_both_current_writers_are_watched(self):
+        self.assertEqual(baseline.PERSISTENCE, ("internal/revocations/revocations.go",
+                                                "internal/sessioncheck/ledger.go"))
+        for store in baseline.PERSISTENCE:
+            self.assertTrue((baseline.ROOT / store).is_file())
 
     def test_against_real_history(self):
         """With git itself: Node release -> 0.9.0 (Go store added) -> 0.9.1 (Node writer removed)."""
@@ -263,6 +267,13 @@ class PersistenceDiffTests(unittest.TestCase):
                 go.write_text("package revocations // a comment counts too\n")
                 commit("0.9.2")
                 self.assertEqual(baseline.changed_persistence(go_release), ["internal/revocations/revocations.go"])
+
+                old = git("rev-parse", "HEAD")
+                ledger = root / "internal/sessioncheck/ledger.go"
+                ledger.parent.mkdir(parents=True)
+                ledger.write_text("package sessioncheck\n")
+                commit("add the Account ledger")
+                self.assertEqual(baseline.changed_persistence(old), ["internal/sessioncheck/ledger.go"])
 
     def test_missing_source_is_fetched_and_failures_are_closed(self):
         fake, calls = self.run_git([subprocess.CompletedProcess([], 1, b"", b""),

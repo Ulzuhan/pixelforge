@@ -389,7 +389,11 @@ func jobID(r *http.Request) string {
 // Authenticate normally even for clients without a tag. A stale tab must
 // not use another account's quota, upload directory or queue position.
 func (s *Server) editorAccount(w http.ResponseWriter, r *http.Request) *session.Account {
-	account := s.account(r)
+	account, err := s.account(r)
+	if err != nil {
+		sessionUnavailable(w)
+		return nil
+	}
 	if account == nil {
 		fail(w, http.StatusUnauthorized, "Sign in to use this")
 		return nil

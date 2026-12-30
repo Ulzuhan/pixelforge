@@ -253,7 +253,7 @@ class DecideTests(Scenario):
         self.assertIn("#28", decision["skip"][0])
 
     def test_persistence_and_release_policy_changes_are_red(self):
-        for files in ([release.PERSISTENCE[0]], ["release/deploy.json"]):
+        for files in ([release.PERSISTENCE[0]], [release.PERSISTENCE[1]], ["release/deploy.json"]):
             with self.subTest(files=files):
                 self.setUp()
                 self.renovate(28, files)

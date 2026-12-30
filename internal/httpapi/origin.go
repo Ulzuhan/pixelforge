@@ -10,12 +10,28 @@ import (
 )
 
 // account is currentAccount(): the session of this request, or nil.
-func (s *Server) account(r *http.Request) *session.Account {
-	token, ok := requestCookies(r)[session.CookieName]
-	if !ok {
-		return nil
+func (s *Server) account(r *http.Request) (*session.Account, error) {
+	token := requestCookies(r)[session.CookieName]
+	if s.checks != nil && token != "" {
+		if revoked, err := s.revocations.CookieRevoked(token); err != nil || revoked {
+			return nil, err
+		}
 	}
-	return s.sessions.Read(token)
+	a := s.sessions.Read(token)
+	if a == nil {
+		return nil, nil
+	}
+	active, err := s.checks.CheckCookie(r.Context(), a.Sub, token)
+	if err != nil || !active {
+		return nil, err
+	}
+	return a, nil
+}
+
+func sessionUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Retry-After", "2")
+	fail(w, http.StatusServiceUnavailable, "Session verification unavailable")
 }
 
 // sameOrigin is sameOrigin() of src/lib/request-security.ts; false is the

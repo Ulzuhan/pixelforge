@@ -24,19 +24,21 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/revocations"
 	"github.com/Ulzuhan/pixelforge/internal/runner"
 	"github.com/Ulzuhan/pixelforge/internal/session"
+	"github.com/Ulzuhan/pixelforge/internal/sessioncheck"
 )
 
 // Options is everything New needs.
 type Options struct {
-	Config      config.Config
-	Renderer    page.Renderer
-	Sessions    *session.Sessions
-	Revocations *revocations.Store
-	OIDC        *oidc.Client
-	Queue       *queue.Queue
-	Drain       *drain.State
-	Runner      *runner.Runner
-	Limiter     *ratelimit.Limiter
+	SessionCheck *sessioncheck.Client
+	Config       config.Config
+	Renderer     page.Renderer
+	Sessions     *session.Sessions
+	Revocations  *revocations.Store
+	OIDC         *oidc.Client
+	Queue        *queue.Queue
+	Drain        *drain.State
+	Runner       *runner.Runner
+	Limiter      *ratelimit.Limiter
 	// Logger defaults to a logger on stderr.
 	Logger *log.Logger
 	// Now defaults to time.Now (cookie expiry dates).
@@ -45,6 +47,7 @@ type Options struct {
 
 // Server is the whole HTTP surface.
 type Server struct {
+	checks      *sessioncheck.Client
 	cfg         config.Config
 	renderer    page.Renderer
 	assets      http.Handler
@@ -75,6 +78,7 @@ func New(o Options) *Server {
 		o.Limiter = ratelimit.New()
 	}
 	s := &Server{
+		checks:      o.SessionCheck,
 		cfg:         o.Config,
 		renderer:    o.Renderer,
 		sessions:    o.Sessions,
