@@ -1,7 +1,7 @@
 # La interfaz se compila con Node y va dentro del binario Go; el runtime lleva
 # Python para el procesador y el binario, y ningún Node.
 
-FROM node:24-alpine AS assets
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS assets
 WORKDIR /app
 COPY package*.json ./
 # Vite, Tailwind y TypeScript son dependencias de desarrollo: instalación
@@ -30,7 +30,7 @@ COPY --from=assets /app/internal/web/dist ./internal/web/dist
 # Estático y reproducible: sin cgo y sin rutas de construcción en el binario.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /pixelforge ./cmd/pixelforge
 
-FROM python:3.13-slim-bookworm AS runtime
+FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS runtime
 # Las mismas variables que la imagen Node, NODE_ENV incluida: en producción es
 # la que pide la cookie de sesión Secure.
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3458 \
