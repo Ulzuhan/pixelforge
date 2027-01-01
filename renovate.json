@@ -153,6 +153,20 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "Separar las dependencias directas de Python de las de npm. Revisar el lock con el resolvedor Linux y probar los modelos antes de fusionar.",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchFileNames": [
+        "python/requirements.txt"
+      ],
+      "groupName": "Motor de procesamiento en Python",
+      "automerge": false,
+      "prBodyNotes": [
+        "Regenerate python/requirements.lock with scripts/python_lock.py --write on Linux with Python 3.13. Review the resolved packages, run pip check and test processing with the verified models. See README.md."
+      ]
+    },
+    {
       "description": "AU-4: create-github-app-token recibe la clave privada de kaicorp-release. Va en su propio grupo y sin automerge: su actualización la mergea una persona.",
       "matchPackageNames": [
         "actions/create-github-app-token"

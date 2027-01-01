@@ -75,6 +75,10 @@ U2NET_HOME=~/.u2net ./build/pixelforge models   # the four models, sha256-checke
 U2NET_HOME=~/.u2net PIXELFORGE_SESSION_SECRET=… ./build/pixelforge   # http://localhost:3000
 ```
 
+Renovate keeps Python updates in a dedicated pull request for manual review.
+Treat the direct pins and their resolved lock as one change. If the bot only
+changes the pins, include the reviewed lock before merging the update.
+
 To change Python dependencies, edit the four direct pins in
 `python/requirements.txt`. Keep `rembg[cpu]` for the ONNX runtime. Regenerate
 with Linux, Python 3.13 and pip in a temporary environment. Review the diff

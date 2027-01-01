@@ -170,11 +170,11 @@ jobs:
             -e PIXELFORGE_OIDC_INTERNAL_BASE=http://127.0.0.1:9999 \
             -e PIXELFORGE_ENROLL_URL=https://idp.example.invalid/if/flow/enroll-pixelforge/ \
             pixelforge:ci
-          for i in $(seq 1 600); do
-            curl -sf "$BASE/" >/dev/null && break
+          for _ in {1..600}; do
+            curl --max-time 3 -sf "$BASE/" >/dev/null && break
             sleep 1
           done
-          curl -sf "$BASE/" >/dev/null
+          curl --max-time 3 -sSf "$BASE/" >/dev/null
           docker exec pixelforge-ci /opt/venv/bin/python3 --version
           # No Node in the runtime: the interface is embedded in the binary.
           if docker exec pixelforge-ci sh -c 'command -v node || test -e /usr/local/bin/node'; then
