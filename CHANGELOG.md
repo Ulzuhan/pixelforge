@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1 — 2027-01-01
+
+- Update the background removal processor to rembg 2.0.98 and align the locked Python dependencies.
+- Pin the build and runtime base images and update the frontend build tools. Model files and session formats are unchanged.
+
 ## 0.13.0 — 2026-12-30
 
 - Verify each private operation against the individual Account session when the local channel is configured. Sign in once to replace an older session.
