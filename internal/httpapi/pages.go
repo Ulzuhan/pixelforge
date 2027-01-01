@@ -8,6 +8,7 @@ import (
 	"github.com/Ulzuhan/pixelforge/internal/page"
 	"github.com/Ulzuhan/pixelforge/internal/queue"
 	"github.com/Ulzuhan/pixelforge/internal/session"
+	"github.com/Ulzuhan/pixelforge/internal/sessioncheck"
 )
 
 // notFoundCache is what Next sent with its not-found page, over the
@@ -25,6 +26,9 @@ func (s *Server) frame(r *http.Request, account *session.Account, view string, s
 	}
 	if account != nil {
 		set("signed-in", "1")
+		if view == "tool" {
+			set("editor", s.sessions.EditorTag(account.Sub))
+		}
 		set("queue-wait", strconv.FormatInt(s.cfg.Queue.MaxWait.Milliseconds(), 10))
 		if queue.LimitedForISNet() {
 			set("limited-models", "1")
@@ -62,7 +66,11 @@ func (s *Server) frame(r *http.Request, account *session.Account, view string, s
 // list for a repeated one), it bounces straight into signing in, or cleans
 // the URL when already signed in, so there is no landing flash.
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	account := s.account(r)
+	account, err := s.account(r)
+	if err != nil {
+		sessioncheck.RetryPage(w, r, "PixelForge")
+		return
+	}
 	if values := query(r).GetAll("sso"); len(values) == 1 && values[0] == "1" {
 		if account != nil {
 			s.pageRedirect(w, "/")
@@ -97,7 +105,8 @@ func (s *Server) pageRedirect(w http.ResponseWriter, location string) {
 // file claims.
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", notFoundCache)
-	s.render(w, s.frame(r, s.account(r), "not-found", http.StatusNotFound))
+	account, _ := s.account(r)
+	s.render(w, s.frame(r, account, "not-found", http.StatusNotFound))
 }
 
 // staticOrNotFound serves a file of the web bundle (GET and HEAD), or the

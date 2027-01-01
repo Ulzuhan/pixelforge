@@ -9,6 +9,41 @@ import (
 	"time"
 )
 
+func TestBatchFollowsOriginalAccountAcrossSignIn(t *testing.T) {
+	const key = "X-PixelForge-Editor"
+	for _, route := range []string{"/api/removebg", "/api/vectorize"} {
+		t.Run(route, func(t *testing.T) {
+			h := newHarness(t, map[string]string{"PIXELFORGE_MAX_REQUESTS_PER_HOUR": "1"})
+			load := func(cookie string) string {
+				expect(t, h.do("GET", "/", nil, map[string]string{"Cookie": cookie}), 200, "")
+				return h.pages.frame().Data["editor"]
+			}
+			first := h.cookie("original")
+			tag := load(first)
+			if tag == "" || tag == load(first) || load("") != "" {
+				t.Fatal("only signed-in editors should get distinct tags")
+			}
+			headers := map[string]string{key: tag}
+			check := func(cookie string, status int) {
+				res := h.do("GET", "/api/job", nil, map[string]string{"Cookie": cookie, key: tag})
+				expect(t, res, status, "")
+			}
+			check("", 401)
+			other := h.cookie("other")
+			check(other, 412)
+			expect(t, h.process(route, "", "a.png", png, nil, headers), 401, "")
+			expect(t, h.process(route, other, "a.png", png, nil, headers), 412, "")
+			expect(t, h.process(route, first, "a.png", png, nil, map[string]string{key: "invalid"}), 412, "")
+			// A fresh cookie for the original account still works. The refused
+			// requests and probes must not have spent the single IP allowance.
+			again := h.cookie("original")
+			check(again, 204)
+			expect(t, h.process(route, again, "a.png", png, nil, headers), 200, "")
+			h.tmpEmpty()
+		})
+	}
+}
+
 func TestLiveJobIsPrivateAndEphemeral(t *testing.T) {
 	h := newHarness(t, nil)
 	cookie := h.cookie("one")

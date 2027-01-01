@@ -45,11 +45,12 @@ dialog.studio {
 .color-line {display:flex; align-items:center; gap:12px}
 .color-line input {width:44px; height:32px; cursor:pointer}
 .studio:has(.batch) {width:min(680px,96vw)}
-.batch {padding:20px 22px; display:grid; gap:14px}
+.batch,.batch ol {display:grid; grid-template-columns:minmax(0,1fr)}
+.batch {padding:20px 22px; gap:14px}
 .batch p {font-size:.95rem}
 .batch-heading,.batch-meter {justify-content:space-between}
 .batch-heading strong {font-size:1.1rem}
-.batch ol {display:grid; gap:7px}
+.batch ol {gap:7px}
 .batch li {flex-wrap:nowrap; padding:10px 12px; background:var(--bg-2); border:1px solid var(--line); border-radius:var(--radius)}
 .batch li b {color:var(--ink-3); font-variant-numeric:tabular-nums; font-size:.85rem}
 .batch li div {flex:1; min-width:0}

@@ -13,6 +13,7 @@ package session
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -29,6 +30,7 @@ const CookieName = "pixelforge_session"
 // Identity is OidcIdentity: who the provider says signed in. Name is nil when
 // the provider sent none.
 type Identity struct {
+	SID   string `json:"-"`
 	Sub   string
 	Email string
 	Name  *string
@@ -75,6 +77,25 @@ func (s *Sessions) sign(payload string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+// EditorTag binds an open editor to the account that loaded it, across
+// reauthentication. Each page gets an independent tag. The purpose prefix
+// cannot occur in a base64url cookie payload. A tag never grants access.
+func (s *Sessions) EditorTag(sub string) string {
+	if !s.HasSecret() || sub == "" {
+		return ""
+	}
+	salt := rand.Text()
+	return salt + ":" + s.sign("editor:"+salt+":"+sub)
+}
+
+func (s *Sessions) MatchesEditor(sub, tag string) bool {
+	salt, proof, ok := strings.Cut(tag, ":")
+	if !s.HasSecret() || sub == "" || !ok || salt == "" || len(tag) > 128 {
+		return false
+	}
+	return hmac.Equal([]byte(proof), []byte(s.sign("editor:"+salt+":"+sub)))
+}
+
 // Issue is issueToken(identity): "" without a secret. The JSON is what
 // JSON.stringify({...identity, iat, exp}) writes: keys in that order, name
 // left out when absent.
@@ -83,6 +104,10 @@ func (s *Sessions) Issue(id Identity) string {
 		return ""
 	}
 	now := s.nowMs()
+	sid := jsstr.Undefined
+	if id.SID != "" {
+		sid = id.SID
+	}
 	name := jsstr.Undefined
 	if id.Name != nil {
 		name = *id.Name
@@ -91,6 +116,7 @@ func (s *Sessions) Issue(id Identity) string {
 		jsstr.Pair{Key: "sub", Value: id.Sub},
 		jsstr.Pair{Key: "email", Value: id.Email},
 		jsstr.Pair{Key: "name", Value: name},
+		jsstr.Pair{Key: "sid", Value: sid},
 		jsstr.Pair{Key: "iat", Value: now},
 		jsstr.Pair{Key: "exp", Value: now + s.ttlMs},
 	)))

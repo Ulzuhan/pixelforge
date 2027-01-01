@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 — 2026-12-30
+
+- Verify each private operation against the individual Account session when the local channel is configured. Sign in once to replace an older session.
+- Check revocations before accepting work and retry after temporary verification errors. This release requires a supervised cutover.
+
+## 0.12.6 — 2026-12-28
+
+- Update fflate to 0.8.3 for ZIP downloads. Keep filenames unique after removing images and adding others with the same name.
+- Pause uploads and retries if another tab switches accounts. Return to the original account to continue the batch without reprocessing completed files.
+- Keep long filenames within the batch view on small screens. Show account changes in English, Spanish, French and German.
+
 ## 0.12.5 — 2026-12-27
 
 - Use the common application menu with keyboard navigation and display preferences. Keep the image workspace and processing controls independent.

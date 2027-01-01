@@ -1,4 +1,4 @@
-rembg[cpu]==2.0.93
+rembg[cpu]==2.0.98
 vtracer==0.6.15
 Pillow==13.0.0
 urllib3==2.8.1
